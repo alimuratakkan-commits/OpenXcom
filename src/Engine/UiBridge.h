@@ -15,6 +15,7 @@
 #define UIBRIDGE_H
 
 #include <string>
+#include <map>
 
 namespace OpenXcom
 {
@@ -41,6 +42,8 @@ private:
 
 	int _listen;
 	int _client;
+	/// Last rendered ASCII map grid per z-level (for "map diff").
+	std::map<int, std::string> _lastMaps;
 	std::string _in;
 	std::string _out;
 };

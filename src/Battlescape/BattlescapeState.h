@@ -111,6 +111,8 @@ private:
 	/// Shows the unit kneel state.
 	void toggleKneelButton(BattleUnit* unit);
 public:
+	/// Access to the tactical map surface (used by UiBridge).
+	Map *getMap() { return _map; }
 	/// Selects the next soldier.
 	void selectNextPlayerUnit(bool checkReselect = false, bool setReselect = false, bool checkInventory = false, bool checkFOV = true, bool byDistance = false);
 	/// Selects the previous soldier.

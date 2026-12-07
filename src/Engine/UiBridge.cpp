@@ -11,6 +11,19 @@
 #include "../Interface/TextButton.h"
 #include "../Interface/TextList.h"
 #include "../Interface/Text.h"
+#include "../Savegame/SavedGame.h"
+#include "../Savegame/Ufo.h"
+#include "../Savegame/Craft.h"
+#include "../Savegame/AlienMission.h"
+#include "../Savegame/MissionSite.h"
+#include "../Savegame/Base.h"
+#include "../Savegame/SavedBattleGame.h"
+#include "../Savegame/BattleUnit.h"
+#include "../Battlescape/BattlescapeState.h"
+#include "../Battlescape/Map.h"
+#include "../Battlescape/Camera.h"
+#include "../Savegame/Tile.h"
+#include "../Mod/MapData.h"
 
 #include <SDL.h>
 #include <sys/socket.h>
@@ -235,6 +248,282 @@ void UiBridge::handle(Game* game, const std::string& line)
 		return;
 	}
 
+	if (line.compare(0, 3, "map") == 0)
+	{
+		BattlescapeState* bs = dynamic_cast<BattlescapeState*>(game->getStates().back());
+		SavedBattleGame* battle = game->getSavedGame()->getSavedBattle();
+		if (!bs || !battle)
+		{
+			_out += "not in battlescape\n";
+			return;
+		}
+		bool diffMode = (line.find("diff") != std::string::npos);
+		int mx = battle->getMapSizeX(), my = battle->getMapSizeY(), mz = battle->getMapSizeZ();
+		int camZ = bs->getMap()->getCamera()->getCenterPosition().z;
+		// Render the camera level plus every level that holds a visible unit.
+		std::vector<bool> show(mz, false);
+		if (camZ >= 0 && camZ < mz) show[camZ] = true;
+		std::vector<BattleUnit*>* us = battle->getUnits();
+		for (size_t i = 0; i < us->size(); ++i)
+		{
+			BattleUnit* u = (*us)[i];
+			if (u->getVisible())
+			{
+				int uz = u->getPosition().z;
+				if (uz >= 0 && uz < mz) show[uz] = true;
+			}
+		}
+		for (int z = 0; z < mz; ++z)
+		{
+			if (!show[z]) continue;
+			std::string grid;
+			grid.reserve(mx * my);
+			for (int y = 0; y < my; ++y)
+			{
+				for (int x = 0; x < mx; ++x)
+				{
+					Position p(x, y, z);
+					Tile* t = battle->getTile(p);
+					char c = ' ';
+					if (t && (t->isDiscovered(O_FLOOR) || t->isDiscovered(O_OBJECT)))
+					{
+						MapData* floor = t->getMapData(O_FLOOR);
+						MapData* obj = t->getMapData(O_OBJECT);
+						MapData* w1 = t->getMapData(O_WESTWALL);
+						MapData* w2 = t->getMapData(O_NORTHWALL);
+						if (floor) c = '.';
+						if (obj) c = 'o';
+						if ((w1 && w1->getBigWall() > 0) || (w2 && w2->getBigWall() > 0)) c = '#';
+						if ((floor && floor->isDoor()) || (obj && obj->isDoor())) c = '+';
+						if (t->getSmoke() > 0) c = '~';
+						if (t->getFire() > 0) c = '*';
+						BattleUnit* u = t->getUnit();
+						if (u && u->getVisible() && u->getPosition() == p)
+						{
+							switch (u->getFaction())
+							{
+								case FACTION_PLAYER: c = 'S'; break;
+								case FACTION_HOSTILE: c = 'A'; break;
+								default: c = 'N'; break;
+							}
+						}
+					}
+					grid += c;
+				}
+			}
+			std::string& prev = _lastMaps[z];
+			if (!diffMode || prev.size() != grid.size())
+			{
+				prev = grid;
+				_out += "--- z=" + std::to_string(z) + " (" + std::to_string(mx) + "x" + std::to_string(my) + ") ---\n";
+				for (int y = 0; y < my; ++y)
+				{
+					_out.append(grid, y * mx, mx);
+					_out += '\n';
+				}
+			}
+			else
+			{
+				std::string d;
+				for (int i = 0; i < mx * my; ++i)
+				{
+					if (grid[i] != prev[i])
+					{
+						if (!d.empty()) d += ' ';
+						d += std::to_string(i % mx) + "," + std::to_string(i / mx) + "=" + grid[i];
+					}
+				}
+				prev = grid;
+				_out += "diff z=" + std::to_string(z) + ": " + (d.empty() ? std::string("none") : d) + "\n";
+			}
+		}
+		return;
+	}
+
+	if (line.compare(0, 6, "screen") == 0 || line.compare(0, 5, "focus") == 0)
+	{
+		int id = -1;
+		if (std::sscanf(line.c_str(), "%*s %d", &id) != 1)
+		{
+			_out += "bad id\n";
+			return;
+		}
+		BattlescapeState* bs = dynamic_cast<BattlescapeState*>(game->getStates().back());
+		SavedBattleGame* battle = game->getSavedGame()->getSavedBattle();
+		if (!bs || !battle)
+		{
+			_out += "not in battlescape\n";
+			return;
+		}
+		BattleUnit* u = 0;
+		std::vector<BattleUnit*>* units = battle->getUnits();
+		for (size_t i = 0; i < units->size(); ++i)
+		{
+			if ((*units)[i]->getId() == id) { u = (*units)[i]; break; }
+		}
+		if (!u)
+		{
+			_out += "no unit\n";
+			return;
+		}
+		Camera* cam = bs->getMap()->getCamera();
+		if (line[0] == 'f')
+		{
+			cam->centerOnPosition(u->getPosition());
+			_out += "ok\n";
+			return;
+		}
+		Position sp;
+		cam->convertMapToScreen(u->getPosition(), &sp);
+		_out += "{\"x\":" + std::to_string(sp.x) + ",\"y\":" + std::to_string(sp.y) + "}\n";
+		return;
+	}
+
+	if (line.compare(0, 5, "units") == 0)
+	{
+		static const char* statusNames[] = { "STANDING", "WALKING", "FLYING", "TURNING", "AIMING", "COLLAPSING", "DEAD", "UNCONSCIOUS", "PANICKING", "BERSERK", "IGNORE" };
+		static const char* factionNames[] = { "PLAYER", "HOSTILE", "NEUTRAL" };
+		SavedBattleGame* battle = game->getSavedGame()->getSavedBattle();
+		if (!battle)
+		{
+			_out += "{\"units\":[]}\n";
+			return;
+		}
+		Language* lang = game->getLanguage();
+		std::vector<BattleUnit*>* units = battle->getUnits();
+		std::string out = "{\"units\":[";
+		for (size_t i = 0; i < units->size(); ++i)
+		{
+			BattleUnit* u = (*units)[i];
+			if (u->getStatus() >= STATUS_IGNORE_ME)
+				continue;
+			if (out.back() != '[') out += ",";
+			Position p = u->getPosition();
+			out += "{\"id\":" + std::to_string(u->getId());
+			out += ",\"name\":\""; jsonEscape(u->getName(lang), out);
+			out += "\",\"faction\":\"";
+			int f = u->getFaction();
+			out += factionNames[f <= FACTION_NEUTRAL ? f : 0];
+			out += "\",\"status\":\"";
+			int st = u->getStatus();
+			out += statusNames[st <= STATUS_IGNORE_ME ? st : 0];
+			out += "\",\"hp\":" + std::to_string(u->getHealth());
+			out += ",\"stun\":" + std::to_string(u->getStunlevel());
+			out += ",\"energy\":" + std::to_string(u->getEnergy());
+			out += ",\"tu\":" + std::to_string(u->getTimeUnits());
+			out += ",\"wounds\":" + std::to_string(u->getFatalWounds());
+			out += ",\"x\":" + std::to_string(p.x);
+			out += ",\"y\":" + std::to_string(p.y);
+			out += ",\"z\":" + std::to_string(p.z) + "}";
+		}
+		out += "]}\n";
+		_out += out;
+		return;
+	}
+
+	if (line.compare(0, 8, "missions") == 0)
+	{
+		static const char* ufoStatus[] = { "FLYING", "LANDED", "CRASHED", "DESTROYED", "IGNORE" };
+		SavedGame* save = game->getSavedGame();
+		Language* lang = game->getLanguage();
+		std::string out = "{\"date\":\"";
+		out += save->getTime()->getMonthString();
+		out += " ";
+		out += std::to_string(save->getTime()->getDay());
+		out += " ";
+		out += std::to_string(save->getTime()->getYear());
+		out += "\",\"bases\":[";
+		for (size_t i = 0; i < save->getBases()->size(); ++i)
+		{
+			Base* b = (*save->getBases())[i];
+			if (i) out += ",";
+			out += "{\"name\":\""; jsonEscape(b->getName(), out);
+			out += "\",\"lat\":" + std::to_string(b->getLatitude());
+			out += ",\"lon\":" + std::to_string(b->getLongitude()) + "}";
+		}
+		out += "],\"ufos\":[";
+		for (size_t i = 0; i < save->getUfos()->size(); ++i)
+		{
+			Ufo* u = (*save->getUfos())[i];
+			if (u->getStatus() >= Ufo::IGNORE_ME || !u->getDetected())
+				continue;
+			if (out.back() != '[') out += ",";
+			out += "{\"id\":" + std::to_string(u->getId());
+			out += ",\"name\":\""; jsonEscape(u->getName(lang), out);
+			out += "\",\"status\":\"";
+			out += ufoStatus[u->getStatus() <= Ufo::DESTROYED ? u->getStatus() : Ufo::DESTROYED];
+			out += "\",\"lat\":" + std::to_string(u->getLatitude());
+			out += ",\"lon\":" + std::to_string(u->getLongitude());
+			if (u->getMission()) out += ",\"mission\":" + std::to_string(u->getMission()->getId());
+			out += "}";
+		}
+		out += "],\"sites\":[";
+		for (size_t i = 0; i < save->getMissionSites()->size(); ++i)
+		{
+			MissionSite* m = (*save->getMissionSites())[i];
+			if (i) out += ",";
+			out += "{\"id\":" + std::to_string(m->getId());
+			out += ",\"name\":\""; jsonEscape(m->getName(lang), out);
+			out += "\",\"type\":\""; jsonEscape(m->getType(), out);
+			out += "\",\"lat\":" + std::to_string(m->getLatitude());
+			out += ",\"lon\":" + std::to_string(m->getLongitude()) + "}";
+		}
+		out += "],\"craft\":[";
+		for (size_t bi = 0; bi < save->getBases()->size(); ++bi)
+		{
+			Base* b = (*save->getBases())[bi];
+			std::vector<Craft*>* bcraft = b->getCrafts();
+			for (size_t i = 0; i < bcraft->size(); ++i)
+			{
+				Craft* cr = (*bcraft)[i];
+				if (i || bi) out += ",";
+				out += "{\"name\":\""; jsonEscape(cr->getName(lang), out);
+				out += "\",\"status\":\""; out += cr->getStatus();
+				out += "\",\"fuel\":" + std::to_string(cr->getFuel());
+				out += ",\"fuelMax\":" + std::to_string(cr->getFuelMax());
+				out += ",\"lat\":" + std::to_string(cr->getLatitude());
+				out += ",\"lon\":" + std::to_string(cr->getLongitude());
+				if (cr->getBase()) { out += ",\"base\":\""; jsonEscape(cr->getBase()->getName(), out); out += "\""; }
+				out += "}";
+			}
+		}
+		out += "]}\n";
+		_out += out;
+		return;
+	}
+
+	if (line.compare(0, 6, "rclick") == 0)
+	{
+		int x = 0, y = 0;
+		if (std::sscanf(line.c_str(), "rclick %d %d", &x, &y) == 2)
+		{
+			SDL_Event ev;
+			std::memset(&ev, 0, sizeof(ev));
+			ev.type = SDL_MOUSEMOTION;
+			ev.motion.x = static_cast<Sint16>(x);
+			ev.motion.y = static_cast<Sint16>(y);
+			SDL_PushEvent(&ev);
+			std::memset(&ev, 0, sizeof(ev));
+			ev.type = SDL_MOUSEBUTTONDOWN;
+			ev.button.button = SDL_BUTTON_RIGHT;
+			ev.button.state = SDL_PRESSED;
+			ev.button.x = static_cast<Sint16>(x);
+			ev.button.y = static_cast<Sint16>(y);
+			SDL_PushEvent(&ev);
+			std::memset(&ev, 0, sizeof(ev));
+			ev.type = SDL_MOUSEBUTTONUP;
+			ev.button.button = SDL_BUTTON_RIGHT;
+			ev.button.state = SDL_RELEASED;
+			ev.button.x = static_cast<Sint16>(x);
+			ev.button.y = static_cast<Sint16>(y);
+			SDL_PushEvent(&ev);
+			_out += "ok\n";
+		}
+		else
+			_out += "err: usage rclick <x> <y>\n";
+		return;
+	}
+
 	if (line.compare(0, 5, "click") == 0)
 	{
 		int x = 0, y = 0;
@@ -278,6 +567,12 @@ void UiBridge::handle(Game* game, const std::string& line)
 		else if (name == "escape") sym = SDLK_ESCAPE;
 		else if (name == "space") { sym = SDLK_SPACE; uni = ' '; }
 		else if (name == "tab") sym = SDLK_TAB;
+		else if (name == "backspace") sym = SDLK_BACKSPACE;
+		else if (name == "home") sym = SDLK_HOME;
+		else if (name == "end") sym = SDLK_END;
+		else if (name == "pageup") sym = SDLK_PAGEUP;
+		else if (name == "pagedown") sym = SDLK_PAGEDOWN;
+		else if (name == "delete") sym = SDLK_DELETE;
 		else if (name == "up") sym = SDLK_UP;
 		else if (name == "down") sym = SDLK_DOWN;
 		else if (name == "left") sym = SDLK_LEFT;
