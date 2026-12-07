@@ -25,6 +25,8 @@
 #include "../Battlescape/Camera.h"
 #include "../Savegame/Tile.h"
 #include "../Mod/MapData.h"
+#include "../Menu/LoadGameState.h"
+#include "../Menu/SaveGameState.h"
 
 #include <SDL.h>
 #include <cstdio>
@@ -38,6 +40,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <vector>
+#include <cctype>
 
 namespace OpenXcom
 {
@@ -844,6 +847,61 @@ void UiBridge::handle(Game* game, const std::string& line)
 		}
 		bg->primaryAction(tgt->getPosition());
 		_out += "ok\n";
+		return;
+	}
+
+	if (line.compare(0, 5, "saves") == 0)
+	{
+		std::vector<SaveInfo> saves = SavedGame::getList(game->getLanguage(), true);
+		if (saves.empty()) { _out += "(no saves)\n"; return; }
+		for (size_t i = 0; i < saves.size(); ++i)
+		{
+			_out += std::to_string(i) + " | " + saves[i].displayName + " | "
+				+ saves[i].fileName + " | " + saves[i].isoDate + " " + saves[i].isoTime + "\n";
+		}
+		return;
+	}
+
+	if (line.compare(0, 5, "load ") == 0)
+	{
+		std::string want = line.substr(5);
+		while (!want.empty() && (want.back() == '\r' || want.back() == '\n' || want.back() == ' '))
+			want.pop_back();
+		if (want.empty()) { _out += "err: usage load <name|fileName>\n"; return; }
+		std::string wl = want;
+		for (auto& c : wl) c = (char)std::tolower((unsigned char)c);
+		std::vector<SaveInfo> saves = SavedGame::getList(game->getLanguage(), true);
+		std::vector<SaveInfo> matches;
+		for (const auto& s : saves)
+		{
+			std::string dn = s.displayName, fn = s.fileName;
+			for (auto& c : dn) c = (char)std::tolower((unsigned char)c);
+			for (auto& c : fn) c = (char)std::tolower((unsigned char)c);
+			if (dn.find(wl) != std::string::npos || fn.find(wl) != std::string::npos)
+				matches.push_back(s);
+		}
+		if (matches.empty()) { _out += "err: no save matches '" + want + "'\n"; return; }
+		if (matches.size() > 1)
+		{
+			_out += "ambiguous (" + std::to_string(matches.size()) + "):\n";
+			for (const auto& s : matches)
+				_out += "  " + s.displayName + " | " + s.fileName + "\n";
+			_out += "give exact fileName\n";
+			return;
+		}
+		SDL_Color* pal = game->getStates().back()->getPalette();
+		game->pushState(new LoadGameState(OPT_MENU, matches[0].fileName, pal));
+		_out += "ok loading: " + matches[0].displayName + " (" + matches[0].fileName + ")\n";
+		return;
+	}
+
+	if (line.compare(0, 4, "save") == 0)
+	{
+		if (!game->getSavedGame()) { _out += "err: no active game\n"; return; }
+		OptionsOrigin origin = topBattle(game) ? OPT_BATTLESCAPE : OPT_GEOSCAPE;
+		SDL_Color* pal = game->getStates().back()->getPalette();
+		game->pushState(new SaveGameState(origin, SAVE_QUICK, pal));
+		_out += "ok quicksave queued\n";
 		return;
 	}
 
