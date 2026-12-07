@@ -351,7 +351,8 @@ void UiBridge::handle(Game* game, const std::string& line)
 		return;
 	}
 
-	if (line.compare(0, 6, "screen") == 0 || line.compare(0, 5, "focus") == 0)
+	if ((line.compare(0, 6, "screen") == 0 && line.compare(0, 9, "screenpos") != 0)
+		|| line.compare(0, 5, "focus") == 0)
 	{
 		int id = -1;
 		if (std::sscanf(line.c_str(), "%*s %d", &id) != 1)
@@ -386,6 +387,26 @@ void UiBridge::handle(Game* game, const std::string& line)
 		}
 		Position sp;
 		cam->convertMapToScreen(u->getPosition(), &sp);
+		_out += "{\"x\":" + std::to_string(sp.x) + ",\"y\":" + std::to_string(sp.y) + "}\n";
+		return;
+	}
+
+	if (line.compare(0, 9, "screenpos") == 0)
+	{
+		int x = 0, y = 0, z = 0;
+		if (std::sscanf(line.c_str(), "%*s %d %d %d", &x, &y, &z) != 3)
+		{
+			_out += "bad pos\n";
+			return;
+		}
+		BattlescapeState* bs = topBattle(game);
+		if (!bs)
+		{
+			_out += "not in battlescape\n";
+			return;
+		}
+		Position sp;
+		bs->getMap()->getCamera()->convertMapToScreen(Position(x, y, z), &sp);
 		_out += "{\"x\":" + std::to_string(sp.x) + ",\"y\":" + std::to_string(sp.y) + "}\n";
 		return;
 	}
