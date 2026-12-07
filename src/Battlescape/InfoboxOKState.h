@@ -43,6 +43,8 @@ public:
 	~InfoboxOKState();
 	/// Handler for clicking the OK button.
 	void btnOkClick(Action *action);
+	/// Returns the message text (for tooling / UiBridge).
+	std::string getInfoText() const;
 };
 
 }

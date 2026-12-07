@@ -28,6 +28,20 @@
 namespace OpenXcom
 {
 
+// A2 Fire Support: Support strike queued for delayed execution.
+struct SupportStrike
+{
+	enum Kind { ARTILLERY, AIRSTRIKE };
+	Kind kind;
+	Position target;     // tile coordinates (x, y, z)
+	int turnsRemaining;  // countdown until impact
+	// turnsRemaining semantics (decremented at each endTurn before the shot decision):
+	// Artillery queued at 3: tick->2 first shot (bracket +3 X), tick->1 second (bracket -3 X),
+	//   tick->0 third (direct hit), tick->-1 removed.
+	// Airstrike queued at 1: tick->0 direct hit, tick->-1 removed.
+	// Deterministic bracketing axis: +X (forward), -X (backward).
+};
+
 class Tile;
 class SavedGame;
 class MapDataSet;
@@ -130,6 +144,10 @@ private:
 	std::string _hiddenMovementBackground;
 	HitLog *_hitLog;
 	ScriptValues<SavedBattleGame> _scriptValues;
+
+	// A2 Fire Support: queue of pending support strikes.
+	std::vector<SupportStrike> _supportStrikes;
+
 	/// Selects a soldier.
 	BattleUnit *selectPlayerUnit(int dir, bool checkReselect = false, bool setReselect = false, bool checkInventory = false);
 	/// Run newTurnUnit and newTurnItem scripts
@@ -668,6 +686,15 @@ public:
 	const HitLog *getHitLog() const;
 	/// Reset all the unit hit state flags.
 	void resetUnitHitStates();
+
+	// A2 Fire Support: support strike queue access.
+	const std::vector<SupportStrike>& getSupportStrikes() const { return _supportStrikes; }
+	std::vector<SupportStrike>& getSupportStrikes() { return _supportStrikes; }
+	/// Add a support strike to the queue.
+	void addSupportStrike(const SupportStrike& strike);
+	/// Process support strikes countdown and trigger impacts (called at turn transition).
+	void processSupportStrikes();
+
 };
 
 }

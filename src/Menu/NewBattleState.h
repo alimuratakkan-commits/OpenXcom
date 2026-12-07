@@ -75,6 +75,11 @@ private:
 	void fillList(NewBattleSelectType selectType, bool isRightClick);
 	void cleanup();
 public:
+	// Agent bridge: programmatic mission setup (avoids pixel-clicking comboboxes).
+	bool setMissionByName(const std::string& name);
+	bool setMissionByIndex(size_t idx);
+	void setDifficultyIndex(size_t idx);
+	const std::vector<std::string>& getMissionTypes() const { return _missionTypes; }
 	/// Creates the New Battle state.
 	NewBattleState();
 	/// Cleans up the New Battle state.

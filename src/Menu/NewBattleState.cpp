@@ -367,6 +367,42 @@ void NewBattleState::handle(Action* action)
 	}
 }
 
+/// Agent bridge: pick mission by (case/space-insensitive) name or STR id.
+bool NewBattleState::setMissionByName(const std::string& name)
+{
+	auto norm = [](std::string s)
+	{
+		for (char& c : s) c = (char)std::tolower((unsigned char)c);
+		s.erase(std::remove_if(s.begin(), s.end(), [](char c){ return c == ' ' || c == '_'; }), s.end());
+		return s;
+	};
+	const std::string w = norm(name);
+	for (size_t i = 0; i < _missionTypes.size(); ++i)
+	{
+		if (norm(_missionTypes[i]) == w ||
+			norm(_game->getLanguage()->getString(_missionTypes[i])) == w)
+		{
+			_cbxMission->setSelected(i);
+			return true;
+		}
+	}
+	return false;
+}
+
+/// Agent bridge: pick mission by dropdown index.
+bool NewBattleState::setMissionByIndex(size_t idx)
+{
+	if (idx >= _missionTypes.size()) return false;
+	_cbxMission->setSelected(idx);
+	return true;
+}
+
+/// Agent bridge: set difficulty combobox (0=Beginner .. 4=Superhuman).
+void NewBattleState::setDifficultyIndex(size_t idx)
+{
+	_cbxDifficulty->setSelected(idx);
+}
+
 /**
  * Resets the menu music and savegame
  * when coming back from the battlescape.

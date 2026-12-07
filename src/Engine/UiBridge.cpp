@@ -21,6 +21,8 @@
 #include "../Savegame/BattleUnit.h"
 #include "../Battlescape/BattlescapeState.h"
 #include "../Battlescape/BattlescapeGame.h"
+#include "../Battlescape/InfoboxOKState.h"
+#include "../Menu/NewBattleState.h"
 #include "../Battlescape/Map.h"
 #include "../Battlescape/Camera.h"
 #include "../Savegame/Tile.h"
@@ -211,6 +213,17 @@ static BattlescapeState* topBattle(Game* game)
 	return 0;
 }
 
+static NewBattleState* topNewBattle(Game* game)
+{
+	for (std::list<State*>::const_reverse_iterator it = game->getStates().rbegin();
+		it != game->getStates().rend(); ++it)
+	{
+		if (NewBattleState* nb = dynamic_cast<NewBattleState*>(*it))
+			return nb;
+	}
+	return 0;
+}
+
 static BattlescapeGame* topBattleGame(Game* game)
 {
 	BattlescapeState* bs = topBattle(game);
@@ -249,7 +262,18 @@ void UiBridge::handle(Game* game, const std::string& line)
 			jsonEscape(stateName(*it), out);
 			out += "\"";
 		}
-		out += "],\"elements\":[";
+		out += "]";
+		if (!game->getStates().empty())
+		{
+			InfoboxOKState* pop = dynamic_cast<InfoboxOKState*>(game->getStates().back());
+			if (pop)
+			{
+				out += ",\"popup\":\"";
+				jsonEscape(pop->getInfoText(), out);
+				out += "\"";
+			}
+		}
+		out += ",\"elements\":[";
 		State* top = game->getStates().back();
 		const std::vector<Surface*>& surfaces = top->getSurfaces();
 		for (size_t i = 0; i != surfaces.size(); ++i)
@@ -681,9 +705,62 @@ void UiBridge::handle(Game* game, const std::string& line)
 
 	if (line.compare(0, 4, "busy") == 0)
 	{
+		if (!game->getStates().empty() && dynamic_cast<InfoboxOKState*>(game->getStates().back()))
+		{ _out += "busy: popup\n"; return; }
 		BattlescapeGame* bg = topBattleGame(game);
 		if (!bg) { _out += "not in battlescape\n"; return; }
 		_out += bg->isBusy() ? "busy: yes\n" : "busy: no\n";
+		return;
+	}
+
+	if (line == "ok")
+	{
+		if (game->getStates().empty()) { _out += "err: no state\n"; return; }
+		State* top = game->getStates().back();
+		const std::vector<Surface*>& surfaces = top->getSurfaces();
+		TextButton* target = 0;
+		TextButton* first = 0;
+		for (size_t i = 0; i != surfaces.size(); ++i)
+		{
+			TextButton* b = dynamic_cast<TextButton*>(surfaces[i]);
+			if (!b || !b->getVisible() || b->getHidden())
+				continue;
+			if (!first)
+				first = b;
+			std::string t = b->getText();
+			for (auto& c : t) c = (char)std::toupper((unsigned char)c);
+			if (t == "OK") { target = b; break; }
+		}
+		if (!target)
+			target = first;
+		if (target)
+		{
+			int x = target->getX() + target->getWidth() / 2;
+			int y = target->getY() + target->getHeight() / 2;
+			SDL_Event ev;
+			std::memset(&ev, 0, sizeof(ev));
+			ev.type = SDL_MOUSEMOTION;
+			ev.motion.x = static_cast<Sint16>(x);
+			ev.motion.y = static_cast<Sint16>(y);
+			SDL_PushEvent(&ev);
+			std::memset(&ev, 0, sizeof(ev));
+			ev.type = SDL_MOUSEBUTTONDOWN;
+			ev.button.button = SDL_BUTTON_LEFT;
+			ev.button.state = SDL_PRESSED;
+			ev.button.x = static_cast<Sint16>(x);
+			ev.button.y = static_cast<Sint16>(y);
+			SDL_PushEvent(&ev);
+			std::memset(&ev, 0, sizeof(ev));
+			ev.type = SDL_MOUSEBUTTONUP;
+			ev.button.button = SDL_BUTTON_LEFT;
+			ev.button.state = SDL_RELEASED;
+			ev.button.x = static_cast<Sint16>(x);
+			ev.button.y = static_cast<Sint16>(y);
+			SDL_PushEvent(&ev);
+			_out += "ok\n";
+			return;
+		}
+		_out += "err: no visible button\n";
 		return;
 	}
 
@@ -813,6 +890,63 @@ void UiBridge::handle(Game* game, const std::string& line)
 		bg->statePushNext(new ExplosionBState(bg, LastPositions(center), attack, save->getTile(tilePos)));
 		_out += "ok (explosion at " + std::to_string(x) + "," + std::to_string(y) + "," + std::to_string(z)
 			+ " item=" + itemId + ")\n";
+		return;
+	}
+
+	if (line.compare(0, 7, "support") == 0)
+	{
+		// A2 Fire Support: queue a support strike (artillery or airstrike).
+		// Usage: support artillery|airstrike <x> <y> <z>
+		char kindBuf[16] = {0};
+		int x = 0, y = 0, z = 0;
+		int got = std::sscanf(line.c_str(), "support %15s %d %d %d", kindBuf, &x, &y, &z);
+		if (got < 4) { _out += "err: usage support artillery|airstrike <x> <y> <z>\n"; return; }
+		BattlescapeGame* bg = topBattleGame(game);
+		if (!bg) { _out += "not in battlescape\n"; return; }
+		if (bg->isBusy()) { _out += "err: busy\n"; return; }
+		SavedBattleGame* save = game->getSavedGame()->getSavedBattle();
+		if (!save) { _out += "err: no battle\n"; return; }
+
+		SupportStrike::Kind kind;
+		if (std::strcmp(kindBuf, "artillery") == 0)
+			kind = SupportStrike::ARTILLERY;
+		else if (std::strcmp(kindBuf, "airstrike") == 0)
+			kind = SupportStrike::AIRSTRIKE;
+		else
+		{ _out += "err: kind must be artillery or airstrike\n"; return; }
+
+		// Artillery: 3 shots over 3 turns (turnsRemaining starts at 3; ticks 2/1/0 = shots, -1 = removal).
+		// Airstrike: 1 turn (turnsRemaining starts at 1; ticks to 0 = direct hit, -1 = removal).
+		int initialTurns = (kind == SupportStrike::ARTILLERY) ? 3 : 1;
+
+		SupportStrike strike;
+		strike.kind = kind;
+		strike.target = Position(x, y, z);
+		strike.turnsRemaining = initialTurns;
+		save->addSupportStrike(strike);
+
+		// JSON response: {e:"strike_queued", kind, target, eta} — eta = turns until strike fully resolved.
+		_out += "{\"e\":\"strike_queued\",\"kind\":\"" + std::string(kindBuf) + "\",\"target\":{\"x\":" + std::to_string(x)
+			+ ",\"y\":" + std::to_string(y) + ",\"z\":" + std::to_string(z) + "},\"eta\":" + std::to_string(initialTurns) + "}\n";
+		return;
+	}
+
+	if (line.compare(0, 7, "strikes") == 0)
+	{
+		// A2 Fire Support: dump the pending support strike queue.
+		SavedBattleGame* save = game->getSavedGame() ? game->getSavedGame()->getSavedBattle() : nullptr;
+		if (!save) { _out += "not in battlescape\n"; return; }
+		_out += "[";
+		bool first = true;
+		for (const SupportStrike& s : save->getSupportStrikes())
+		{
+			if (!first) _out += ",";
+			first = false;
+			_out += "{\"kind\":\"" + std::string(s.kind == SupportStrike::ARTILLERY ? "artillery" : "airstrike")
+				+ "\",\"x\":" + std::to_string(s.target.x) + ",\"y\":" + std::to_string(s.target.y)
+				+ ",\"z\":" + std::to_string(s.target.z) + ",\"turnsRemaining\":" + std::to_string(s.turnsRemaining) + "}";
+		}
+		_out += "]\n";
 		return;
 	}
 
@@ -948,6 +1082,38 @@ void UiBridge::handle(Game* game, const std::string& line)
 		SDL_Color* pal = game->getStates().back()->getPalette();
 		game->pushState(new SaveGameState(origin, SAVE_QUICK, pal));
 		_out += "ok quicksave queued\n";
+		return;
+	}
+
+	if (line.compare(0, 9, "newbattle") == 0)
+	{
+		NewBattleState* nb = topNewBattle(game);
+		if (!nb) { _out += "err: not in NewBattleState (click New Battle first)\n"; return; }
+		std::string rest = line.size() > 10 ? line.substr(10) : "";
+		while (!rest.empty() && rest[0] == ' ') rest.erase(0, 1);
+		if (rest == "missions")
+		{
+			const std::vector<std::string>& mt = nb->getMissionTypes();
+			for (size_t i = 0; i < mt.size(); ++i)
+				_out += std::to_string(i) + " " + mt[i] + " | " + std::string(game->getLanguage()->getString(mt[i])) + "\n";
+			return;
+		}
+		if (rest.compare(0, 8, "mission ") == 0)
+		{
+			std::string name = rest.substr(8);
+			while (!name.empty() && name[name.size()-1] == ' ') name.erase(name.size()-1, 1);
+			_out += nb->setMissionByName(name) ? ("ok: " + name + "\n") : ("err: no such mission: " + name + "\n");
+			return;
+		}
+		if (rest.compare(0, 11, "difficulty ") == 0)
+		{
+			int idx = std::atoi(rest.substr(11).c_str());
+			if (idx < 0 || idx > 4) { _out += "err: difficulty 0=beginner .. 4=superhuman\n"; return; }
+			nb->setDifficultyIndex((size_t)idx);
+			_out += "ok: difficulty " + std::to_string(idx) + "\n";
+			return;
+		}
+		_out += "err: usage newbattle missions | mission <name> | difficulty <0-4>\n";
 		return;
 	}
 

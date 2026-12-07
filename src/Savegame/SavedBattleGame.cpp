@@ -54,6 +54,8 @@
 #include "../fallthrough.h"
 #include "../fmath.h"
 #include "../Engine/Language.h"
+#include "../Engine/UiBridge.h"
+#include "../Battlescape/ExplosionBState.h"
 
 namespace OpenXcom
 {
@@ -419,6 +421,20 @@ void SavedBattleGame::load(const YAML::YamlNodeReader& node, Mod *mod, SavedGame
 	reader.tryRead("togglePersonalLight", _togglePersonalLight);
 	reader.tryRead("toggleNightVision", _toggleNightVision);
 	reader.tryRead("toggleBrightness", _toggleBrightness);
+	// A2 Fire Support: deserialize support strikes queue.
+	if (reader["supportStrikes"])
+	{
+		for (const auto& strikeReader : reader["supportStrikes"].children())
+		{
+			SupportStrike strike;
+			strike.kind = static_cast<SupportStrike::Kind>(strikeReader["kind"].readVal<int>(0));
+			strike.target.x = strikeReader["targetX"].readVal<int>(0);
+			strike.target.y = strikeReader["targetY"].readVal<int>(0);
+			strike.target.z = strikeReader["targetZ"].readVal<int>(0);
+			strike.turnsRemaining = strikeReader["turnsRemaining"].readVal<int>(0);
+			_supportStrikes.push_back(strike);
+		}
+	}
 	_scriptValues.load(reader, _rule->getScriptGlobal());
 
 	// Sanity checks
@@ -618,6 +634,19 @@ void SavedBattleGame::save(YAML::YamlNodeWriter writer) const
 	writer.write("togglePersonalLight", _togglePersonalLight);
 	writer.write("toggleNightVision", _toggleNightVision);
 	writer.write("toggleBrightness", _toggleBrightness);
+	// A2 Fire Support: serialize support strikes queue.
+	writer.write("supportStrikes", _supportStrikes,
+		[](YAML::YamlNodeWriter& w, const SupportStrike& strike)
+		{
+			// Each element is a child container created via w.write() (same pattern as "units").
+			YAML::YamlNodeWriter s = w.write();
+			s.setAsMap();
+			s.write("kind", static_cast<int>(strike.kind)); // 0 = ARTILLERY, 1 = AIRSTRIKE
+			s.write("targetX", strike.target.x);
+			s.write("targetY", strike.target.y);
+			s.write("targetZ", strike.target.z);
+			s.write("turnsRemaining", strike.turnsRemaining);
+		});
 	_scriptValues.save(writer, _rule->getScriptGlobal());
 }
 
@@ -1613,13 +1642,108 @@ void SavedBattleGame::endTurn()
 	//scripts update
 	newTurnUpdateScripts();
 
+	// A2 Fire Support: process support strikes countdown and impacts.
+	// Tick ONCE per game round: only on the transition into the player's
+	// turn (nextTurn() is called at every faction switch, incl. NEUTRAL).
+	if (_side == FACTION_PLAYER)
+		processSupportStrikes();
+
 	//fov check will be done by `BattlescapeGame::endTurn`
 
 	if (_side != FACTION_PLAYER)
 		selectNextPlayerUnit();
 }
 
+/** 
+ * A2 Fire Support: Add a support strike to the queue.
+ * @param strike The strike to add.
+ */
+void SavedBattleGame::addSupportStrike(const SupportStrike& strike)
+{
+	_supportStrikes.push_back(strike);
+}
+
 /**
+ * A2 Fire Support: Process support strikes countdown and trigger impacts.
+ * Called at each turn transition (endTurn).
+ * Artillery: 3 shots over 3 turns (bracket +3 X, bracket -3 X, direct hit).
+ * Airstrike: 1 turn, direct hit. Completed strikes are removed from the queue.
+ */
+void SavedBattleGame::processSupportStrikes()
+{
+	if (_supportStrikes.empty())
+		return;
+
+	for (size_t i = 0; i < _supportStrikes.size(); )
+	{
+		SupportStrike& strike = _supportStrikes[i];
+		strike.turnsRemaining--;
+
+		Position impactPos = strike.target;
+		bool fired = false;
+
+		if (strike.kind == SupportStrike::ARTILLERY)
+		{
+			// Queued with turnsRemaining = 3; after this tick:
+			// 2 = first shot (bracket forward +3 X), 1 = second (bracket -3 X), 0 = third (direct hit).
+			if (strike.turnsRemaining == 2)
+				impactPos = Position(strike.target.x + 3, strike.target.y, strike.target.z);
+			else if (strike.turnsRemaining == 1)
+				impactPos = Position(strike.target.x - 3, strike.target.y, strike.target.z);
+			else if (strike.turnsRemaining == 0)
+				impactPos = strike.target;
+			fired = strike.turnsRemaining >= 0;
+		}
+		else
+		{
+			// Airstrike: queued with turnsRemaining = 1; after this tick 0 = direct hit.
+			fired = strike.turnsRemaining == 0;
+		}
+
+		if (!fired)
+		{
+			// Strike complete (or expired without a valid shot), remove from queue.
+			_supportStrikes.erase(_supportStrikes.begin() + static_cast<long>(i));
+			continue;
+		}
+
+		// Trigger explosion using the same path as the `explode` bridge command
+		// (STR_HIGH_EXPLOSIVE, DT_HE, power 110, radius 5).
+		RuleItem* rule = _rule->getItem("STR_HIGH_EXPLOSIVE", false);
+		if (rule && _battleState && _battleState->getBattleGame())
+		{
+			// Synthetic explosive item; kept alive for the explosion animation's
+			// lifetime (same bounded-leak pattern as A1's explode handler).
+			static std::vector<BattleItem*> _syntheticShells;
+			BattleItem* shell = new BattleItem(rule, &_itemId);
+			_syntheticShells.push_back(shell);
+
+			// ExplosionBState center is in VOXEL space (explode() does center.toTile()).
+			Position center = impactPos.toVoxel();
+			Tile* tile = getTile(impactPos);
+			BattleActionAttack attack{ BA_NONE, nullptr, shell, shell };
+			_battleState->getBattleGame()->statePushNext(
+				new ExplosionBState(_battleState->getBattleGame(), LastPositions(center), attack, tile));
+
+			// Emit strike_impact event only when the explosion was actually queued.
+			std::string kindStr = (strike.kind == SupportStrike::ARTILLERY) ? "artillery" : "airstrike";
+			std::string event = "{\"e\":\"strike_impact\",\"kind\":\"" + kindStr + "\",\"x\":" + std::to_string(impactPos.x)
+				+ ",\"y\":" + std::to_string(impactPos.y) + ",\"z\":" + std::to_string(impactPos.z)
+				+ ",\"turn\":" + std::to_string(getTurn()) + "}";
+			UiBridge::instance().battleEvent(event);
+		}
+
+		if (strike.turnsRemaining <= 0)
+		{
+			// Final shot fired: remove from queue immediately (no stale entry).
+			_supportStrikes.erase(_supportStrikes.begin() + static_cast<long>(i));
+			continue;
+		}
+		++i;
+	}
+}
+
+/** 
  * Get current animation frame number.
  * @return Frame number.
  */

@@ -89,4 +89,9 @@ void InfoboxOKState::btnOkClick(Action *)
 	_game->popState();
 }
 
+std::string InfoboxOKState::getInfoText() const
+{
+	return _txtTitle->getText();
+}
+
 }
