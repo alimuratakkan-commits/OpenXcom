@@ -29,6 +29,10 @@
 #include "../Menu/SaveGameState.h"
 #include "../Geoscape/GeoscapeState.h"
 #include "../Battlescape/Pathfinding.h"
+#include "../Battlescape/ExplosionBState.h"
+#include "../Savegame/BattleItem.h"
+#include "../Mod/RuleItem.h"
+#include "../Mod/Mod.h"
 
 #include <SDL.h>
 #include <cstdio>
@@ -779,6 +783,36 @@ void UiBridge::handle(Game* game, const std::string& line)
 		if (bg->isBusy()) { _out += "err: busy\n"; return; }
 		bg->primaryAction(Position(x, y, z));
 		_out += "ok\n";
+		return;
+	}
+
+	if (line.compare(0, 7, "explode") == 0)
+	{
+		// A1 fire-support primitive: trigger an explosion at a tile (default HE grenade).
+		int x = 0, y = 0, z = 0;
+		char itemBuf[64] = {0};
+		int got = std::sscanf(line.c_str(), "explode %d %d %d %63s", &x, &y, &z, itemBuf);
+		if (got < 3) { _out += "err: usage explode <x> <y> <z> [itemId]\n"; return; }
+		BattlescapeGame* bg = topBattleGame(game);
+		if (!bg) { _out += "not in battlescape\n"; return; }
+		if (bg->isBusy()) { _out += "err: busy\n"; return; }
+		SavedBattleGame* save = game->getSavedGame()->getSavedBattle();
+		if (!save) { _out += "err: no battle\n"; return; }
+		std::string itemId = (got >= 4 && itemBuf[0]) ? std::string(itemBuf) : std::string("STR_HIGH_EXPLOSIVE");
+		RuleItem* rule = game->getMod()->getItem(itemId, false);
+		if (!rule) { _out += "err: no such item: " + itemId + "\n"; return; }
+		// Synthetic explosive item; kept alive for the explosion animation's lifetime
+		// (test tool; bounded by number of explode commands per session).
+		static std::vector<BattleItem*> _syntheticShells;
+		BattleItem* shell = new BattleItem(rule, save->getCurrentItemId());
+		_syntheticShells.push_back(shell);
+		// ExplosionBState center is in VOXEL space (explode() does center.toTile()); convert tile->voxel.
+		Position tilePos(x, y, z);
+		Position center = tilePos.toVoxel();
+		BattleActionAttack attack{ BA_NONE, nullptr, shell, shell };
+		bg->statePushNext(new ExplosionBState(bg, LastPositions(center), attack, save->getTile(tilePos)));
+		_out += "ok (explosion at " + std::to_string(x) + "," + std::to_string(y) + "," + std::to_string(z)
+			+ " item=" + itemId + ")\n";
 		return;
 	}
 
