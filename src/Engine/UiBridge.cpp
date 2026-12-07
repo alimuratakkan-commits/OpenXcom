@@ -387,7 +387,8 @@ void UiBridge::handle(Game* game, const std::string& line)
 		}
 		Position sp;
 		cam->convertMapToScreen(u->getPosition(), &sp);
-		_out += "{\"x\":" + std::to_string(sp.x) + ",\"y\":" + std::to_string(sp.y) + "}\n";
+		Position off = cam->getMapOffset();
+		_out += "{\"x\":" + std::to_string(sp.x + off.x) + ",\"y\":" + std::to_string(sp.y + off.y) + "}\n";
 		return;
 	}
 
@@ -406,8 +407,10 @@ void UiBridge::handle(Game* game, const std::string& line)
 			return;
 		}
 		Position sp;
-		bs->getMap()->getCamera()->convertMapToScreen(Position(x, y, z), &sp);
-		_out += "{\"x\":" + std::to_string(sp.x) + ",\"y\":" + std::to_string(sp.y) + "}\n";
+		Camera* cam2 = bs->getMap()->getCamera();
+		cam2->convertMapToScreen(Position(x, y, z), &sp);
+		Position off = cam2->getMapOffset();
+		_out += "{\"x\":" + std::to_string(sp.x + off.x) + ",\"y\":" + std::to_string(sp.y + off.y) + "}\n";
 		return;
 	}
 
