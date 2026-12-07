@@ -27,6 +27,8 @@
 #include "../Mod/MapData.h"
 #include "../Menu/LoadGameState.h"
 #include "../Menu/SaveGameState.h"
+#include "../Geoscape/GeoscapeState.h"
+#include "../Battlescape/Pathfinding.h"
 
 #include <SDL.h>
 #include <cstdio>
@@ -791,14 +793,24 @@ void UiBridge::handle(Game* game, const std::string& line)
 		BattlescapeGame* bg = topBattleGame(game);
 		if (!bg) { _out += "not in battlescape\n"; return; }
 		if (bg->isBusy()) { _out += "err: busy\n"; return; }
-		BattleUnit* u = findBattleUnit(game->getSavedGame()->getSavedBattle(), id);
+		SavedBattleGame* save = game->getSavedGame()->getSavedBattle();
+		BattleUnit* u = findBattleUnit(save, id);
 		if (!u) { _out += "err: no such unit\n"; return; }
 		bg->cancelCurrentAction();
 		bg->primaryAction(u->getPosition());      // select
-		bg->primaryAction(Position(x, y, z));     // path preview
+		BattleUnit* sel = save->getSelectedUnit();
+		if (!sel || sel->getId() != id) { _out += "err: select failed (not player turn?)\n"; return; }
+		Position dest(x, y, z);
+		bg->primaryAction(dest);                   // path preview
+		if (dest != u->getPosition() && save->getPathfinding()->getStartDirection() == -1)
+		{
+			bg->cancelCurrentAction();
+			_out += "err: no path to target\n";
+			return;
+		}
 		if (Options::battleNewPreviewPath != PATH_NONE)
-			bg->primaryAction(Position(x, y, z)); // confirm
-		_out += "ok\n";
+			bg->primaryAction(dest);               // confirm -> UnitWalkBState
+		_out += "ok (walking)\n";
 		return;
 	}
 
@@ -902,6 +914,57 @@ void UiBridge::handle(Game* game, const std::string& line)
 		SDL_Color* pal = game->getStates().back()->getPalette();
 		game->pushState(new SaveGameState(origin, SAVE_QUICK, pal));
 		_out += "ok quicksave queued\n";
+		return;
+	}
+
+	if (line.compare(0, 7, "newgame") == 0)
+	{
+		if (topBattle(game)) { _out += "err: in battle; load/quit first\n"; return; }
+		char dtok[32] = {0}; int iron = 0;
+		int cnt = std::sscanf(line.c_str(), "newgame %31s %d", dtok, &iron);
+		GameDifficulty diff = DIFF_VETERAN;
+		std::string dn = "veteran";
+		if (cnt >= 1 && dtok[0])
+		{
+			std::string d = dtok;
+			for (auto& c : d) c = (char)std::tolower((unsigned char)c);
+			if      (d == "beginner")    { diff = DIFF_BEGINNER;    dn = d; }
+			else if (d == "experienced") { diff = DIFF_EXPERIENCED; dn = d; }
+			else if (d == "veteran")     { diff = DIFF_VETERAN;     dn = d; }
+			else if (d == "genius")      { diff = DIFF_GENIUS;      dn = d; }
+			else if (d == "superhuman")  { diff = DIFF_SUPERHUMAN;  dn = d; }
+			else { _out += "err: difficulty = beginner|experienced|veteran|genius|superhuman\n"; return; }
+		}
+		game->resetTouchButtonFlags();
+		SavedGame* save = game->getMod()->newSave(diff);
+		save->setDifficulty(diff);
+		save->setIronman(iron != 0);
+		game->setSavedGame(save);
+		GeoscapeState* gs = new GeoscapeState;
+		game->setState(gs);
+		gs->init();
+		Base* base = game->getSavedGame()->getBases()->back();
+		if (base)
+		{
+			// template leaves the base at 0,0 (globe-hidden); give it the same
+			// visible spot the shipped test1 save uses, so it renders on the globe.
+			if (base->getMarker() == -1)
+			{
+				const double lon = -0.9, lat = 0.08;
+				base->setLongitude(lon);
+				base->setLatitude(lat);
+				for (Craft* c : *base->getCrafts())
+				{
+					c->setLongitude(lon);
+					c->setLatitude(lat);
+				}
+			}
+			base->calculateServices(save);
+			if (base->getName().empty())
+				base->setName("Command");
+		}
+		std::string blog = base ? (std::to_string((int)base->getLongitude()) + "," + std::to_string((int)base->getLatitude())) : "none";
+		_out += "ok new game (" + dn + (iron ? " ironman" : "") + ") base@" + blog + "\n";
 		return;
 	}
 

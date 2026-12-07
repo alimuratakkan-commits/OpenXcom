@@ -4343,7 +4343,10 @@ bool GeoscapeState::processCommand(RuleMissionScript *command)
 				//if we're targetting a base, we ignore regions that don't contain bases, simple.
 				for (auto* xbase : *save->getBases())
 				{
-					regionsToKeep.push_back(save->locateRegion(xbase->getLongitude(), xbase->getLatitude())->getRules()->getType());
+					Region* breg = save->locateRegion(xbase->getLongitude(), xbase->getLatitude());
+					if (!breg)
+						continue;
+					regionsToKeep.push_back(breg->getRules()->getType());
 				}
 				for (auto regionNameIt = regions.begin(); regionNameIt != regions.end();)
 				{
@@ -4523,7 +4526,10 @@ bool GeoscapeState::processCommand(RuleMissionScript *command)
 		std::vector<std::string> regionsMaster;
 		for (auto* xbase : *save->getBases())
 		{
-			regionsMaster.push_back(save->locateRegion(*xbase)->getRules()->getType());
+			Region* breg = save->locateRegion(*xbase);
+			if (!breg)
+				continue;
+			regionsMaster.push_back(breg->getRules()->getType());
 		}
 		// no defined mission types? then we'll prune the region list to ensure we only have a region that can generate a mission.
 		if (types.empty())
