@@ -188,6 +188,17 @@ static std::string stateName(const State* state)
 	return name;
 }
 
+static BattlescapeState* topBattle(Game* game)
+{
+	for (std::list<State*>::const_reverse_iterator it = game->getStates().rbegin();
+		it != game->getStates().rend(); ++it)
+	{
+		if (BattlescapeState* bs = dynamic_cast<BattlescapeState*>(*it))
+			return bs;
+	}
+	return 0;
+}
+
 void UiBridge::handle(Game* game, const std::string& line)
 {
 	if (line == "dump")
@@ -250,7 +261,7 @@ void UiBridge::handle(Game* game, const std::string& line)
 
 	if (line.compare(0, 3, "map") == 0)
 	{
-		BattlescapeState* bs = dynamic_cast<BattlescapeState*>(game->getStates().back());
+		BattlescapeState* bs = topBattle(game);
 		SavedBattleGame* battle = game->getSavedGame()->getSavedBattle();
 		if (!bs || !battle)
 		{
@@ -348,7 +359,7 @@ void UiBridge::handle(Game* game, const std::string& line)
 			_out += "bad id\n";
 			return;
 		}
-		BattlescapeState* bs = dynamic_cast<BattlescapeState*>(game->getStates().back());
+		BattlescapeState* bs = topBattle(game);
 		SavedBattleGame* battle = game->getSavedGame()->getSavedBattle();
 		if (!bs || !battle)
 		{
