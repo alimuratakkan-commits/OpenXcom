@@ -20,12 +20,15 @@
 #include "../Savegame/SavedBattleGame.h"
 #include "../Savegame/BattleUnit.h"
 #include "../Battlescape/BattlescapeState.h"
+#include "../Battlescape/BattlescapeGame.h"
 #include "../Battlescape/Map.h"
 #include "../Battlescape/Camera.h"
 #include "../Savegame/Tile.h"
 #include "../Mod/MapData.h"
 
 #include <SDL.h>
+#include <cstdio>
+#include <cstring>
 #include <sys/socket.h>
 #include <netinet/in.h>
 #include <arpa/inet.h>
@@ -197,6 +200,30 @@ static BattlescapeState* topBattle(Game* game)
 			return bs;
 	}
 	return 0;
+}
+
+static BattlescapeGame* topBattleGame(Game* game)
+{
+	BattlescapeState* bs = topBattle(game);
+	return bs ? bs->getBattleGame() : 0;
+}
+
+static BattleUnit* findBattleUnit(SavedBattleGame* save, int id)
+{
+	if (!save) return 0;
+	for (BattleUnit* u : *save->getUnits())
+	{
+		if (u->getId() == id)
+			return u;
+	}
+	return 0;
+}
+
+void UiBridge::battleEvent(const std::string& json)
+{
+	_events.push_back(json);
+	if (_events.size() > 300)
+		_events.pop_front();
 }
 
 void UiBridge::handle(Game* game, const std::string& line)
@@ -637,6 +664,185 @@ void UiBridge::handle(Game* game, const std::string& line)
 		ev.type = SDL_KEYUP;
 		ev.key.keysym.sym = sym;
 		SDL_PushEvent(&ev);
+		_out += "ok\n";
+		return;
+	}
+
+	// ---- high-level battlescape commands (engine entry points, no UI mimicry) ----
+
+	if (line.compare(0, 4, "busy") == 0)
+	{
+		BattlescapeGame* bg = topBattleGame(game);
+		if (!bg) { _out += "not in battlescape\n"; return; }
+		_out += bg->isBusy() ? "busy: yes\n" : "busy: no\n";
+		return;
+	}
+
+	if (line.compare(0, 7, "endturn") == 0)
+	{
+		BattlescapeGame* bg = topBattleGame(game);
+		if (!bg) { _out += "not in battlescape\n"; return; }
+		if (bg->isBusy()) { _out += "err: busy\n"; return; }
+		bg->requestEndTurn(false);
+		_out += "ok\n";
+		return;
+	}
+
+	if (line.compare(0, 6, "events") == 0)
+	{
+		int n = 20;
+		if (line.size() > 7)
+			std::sscanf(line.c_str(), "events %d", &n);
+		if (n < 1) n = 1;
+		if (n > 300) n = 300;
+		int total = static_cast<int>(_events.size());
+		int start = total > n ? total - n : 0;
+		for (int i = start; i < total; ++i)
+			_out += _events[i] + "\n";
+		if (total == 0)
+			_out += "(no events)\n";
+		return;
+	}
+
+	if (line.compare(0, 4, "sel ") == 0)
+	{
+		int id = 0;
+		if (std::sscanf(line.c_str(), "sel %d", &id) != 1)
+		{
+			_out += "err: usage sel <unitId>\n";
+			return;
+		}
+		BattlescapeGame* bg = topBattleGame(game);
+		if (!bg) { _out += "not in battlescape\n"; return; }
+		if (bg->isBusy()) { _out += "err: busy\n"; return; }
+		BattleUnit* u = findBattleUnit(game->getSavedGame()->getSavedBattle(), id);
+		if (!u) { _out += "err: no such unit\n"; return; }
+		bg->cancelCurrentAction();
+		bg->primaryAction(u->getPosition());
+		BattleUnit* sel = game->getSavedGame()->getSavedBattle()->getSelectedUnit();
+		_out += (sel && sel->getId() == id) ? "ok\n" : "err: select failed (wrong side or not visible)\n";
+		return;
+	}
+
+	if (line.compare(0, 4, "act ") == 0)
+	{
+		char mode[16] = {0};
+		char hand[8] = {0};
+		std::sscanf(line.c_str(), "act %15s %7s", mode, hand);
+		BattleActionType t = BA_NONE;
+		if (!std::strcmp(mode, "snap")) t = BA_SNAPSHOT;
+		else if (!std::strcmp(mode, "aim")) t = BA_AIMEDSHOT;
+		else if (!std::strcmp(mode, "auto")) t = BA_AUTOSHOT;
+		else if (!std::strcmp(mode, "throw")) t = BA_THROW;
+		else if (!std::strcmp(mode, "melee")) t = BA_HIT;
+		else if (!std::strcmp(mode, "launch")) t = BA_LAUNCH;
+		else { _out += "err: modes: snap aim auto throw melee launch [left|right]\n"; return; }
+		BattlescapeGame* bg = topBattleGame(game);
+		if (!bg) { _out += "not in battlescape\n"; return; }
+		if (bg->isBusy()) { _out += "err: busy\n"; return; }
+		BattleUnit* u = game->getSavedGame()->getSavedBattle()->getSelectedUnit();
+		if (!u) { _out += "err: no selected unit (use sel first)\n"; return; }
+		BattleItem* w = (hand[0] == 'l') ? u->getLeftHandWeapon() : u->getRightHandWeapon();
+		if (!w) { _out += "err: empty hand\n"; return; }
+		BattleAction* ca = bg->getCurrentAction();
+		ca->type = t;
+		ca->actor = u;
+		ca->weapon = w;
+		ca->skillRules = nullptr;
+		ca->waypoints.clear();
+		ca->target = Position(-1, -1, -1);
+		ca->targeting = true;
+		ca->updateTU();
+		std::string tuErr;
+		bool canTu = ca->haveTU(&tuErr);
+		_out += "ok tu_cost=" + std::to_string(ca->Time)
+			+ " unit_tu=" + std::to_string(u->getTimeUnits())
+			+ (canTu ? "\n" : (" warn: " + tuErr + "\n"));
+		return;
+	}
+
+	if (line.compare(0, 3, "at ") == 0)
+	{
+		int x = 0, y = 0, z = 0;
+		if (std::sscanf(line.c_str(), "at %d %d %d", &x, &y, &z) != 3)
+		{
+			_out += "err: usage at <x> <y> <z>\n";
+			return;
+		}
+		BattlescapeGame* bg = topBattleGame(game);
+		if (!bg) { _out += "not in battlescape\n"; return; }
+		if (bg->isBusy()) { _out += "err: busy\n"; return; }
+		bg->primaryAction(Position(x, y, z));
+		_out += "ok\n";
+		return;
+	}
+
+	if (line.compare(0, 5, "move ") == 0)
+	{
+		int id = 0, x = 0, y = 0, z = 0;
+		if (std::sscanf(line.c_str(), "move %d %d %d %d", &id, &x, &y, &z) != 4)
+		{
+			_out += "err: usage move <unitId> <x> <y> <z>\n";
+			return;
+		}
+		BattlescapeGame* bg = topBattleGame(game);
+		if (!bg) { _out += "not in battlescape\n"; return; }
+		if (bg->isBusy()) { _out += "err: busy\n"; return; }
+		BattleUnit* u = findBattleUnit(game->getSavedGame()->getSavedBattle(), id);
+		if (!u) { _out += "err: no such unit\n"; return; }
+		bg->cancelCurrentAction();
+		bg->primaryAction(u->getPosition());      // select
+		bg->primaryAction(Position(x, y, z));     // path preview
+		if (Options::battleNewPreviewPath != PATH_NONE)
+			bg->primaryAction(Position(x, y, z)); // confirm
+		_out += "ok\n";
+		return;
+	}
+
+	if (line.compare(0, 6, "shoot ") == 0)
+	{
+		int id = 0, tid = 0;
+		char mode[16] = {0};
+		int cnt = std::sscanf(line.c_str(), "shoot %d %d %15s", &id, &tid, mode);
+		if (cnt < 2)
+		{
+			_out += "err: usage shoot <unitId> <targetId> [snap|aim|auto]\n";
+			return;
+		}
+		if (cnt < 3 || !mode[0])
+			std::strcpy(mode, "snap");
+		BattleActionType t = BA_SNAPSHOT;
+		if (!std::strcmp(mode, "aim")) t = BA_AIMEDSHOT;
+		else if (!std::strcmp(mode, "auto")) t = BA_AUTOSHOT;
+		BattlescapeGame* bg = topBattleGame(game);
+		if (!bg) { _out += "not in battlescape\n"; return; }
+		if (bg->isBusy()) { _out += "err: busy\n"; return; }
+		SavedBattleGame* save = game->getSavedGame()->getSavedBattle();
+		BattleUnit* u = findBattleUnit(save, id);
+		BattleUnit* tgt = findBattleUnit(save, tid);
+		if (!u || !tgt) { _out += "err: no such unit\n"; return; }
+		bg->cancelCurrentAction();
+		bg->primaryAction(u->getPosition()); // select
+		BattleUnit* sel = save->getSelectedUnit();
+		if (!sel || sel->getId() != id) { _out += "err: select failed\n"; return; }
+		BattleItem* w = sel->getRightHandWeapon();
+		if (!w) { _out += "err: empty right hand\n"; return; }
+		BattleAction* ca = bg->getCurrentAction();
+		ca->type = t;
+		ca->actor = sel;
+		ca->weapon = w;
+		ca->skillRules = nullptr;
+		ca->waypoints.clear();
+		ca->targeting = true;
+		ca->updateTU();
+		std::string tuErr;
+		if (!ca->haveTU(&tuErr))
+		{
+			bg->cancelCurrentAction();
+			_out += "err: " + tuErr + "\n";
+			return;
+		}
+		bg->primaryAction(tgt->getPosition());
 		_out += "ok\n";
 		return;
 	}

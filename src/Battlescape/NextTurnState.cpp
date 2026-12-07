@@ -17,6 +17,7 @@
  * along with OpenXcom.  If not, see <http://www.gnu.org/licenses/>.
  */
 #include "NextTurnState.h"
+#include "../Engine/UiBridge.h"
 #include "../Engine/Game.h"
 #include "../Engine/Options.h"
 #include "../Engine/Timer.h"
@@ -284,6 +285,9 @@ NextTurnState::NextTurnState(SavedBattleGame *battleGame, BattlescapeState *stat
 	{
 		_battleGame->appendToHitLog(HITLOG_NEW_TURN_WITH_MESSAGE, _battleGame->getSide(), message);
 	}
+	UiBridge::instance().battleEvent(std::string("{\"e\":\"turn\",\"turn\":")
+		+ std::to_string(_battleGame->getTurn())
+		+ ",\"side\":" + std::to_string(static_cast<int>(_battleGame->getSide())) + "}");
 
 	if (_battleGame->getSide() == FACTION_PLAYER)
 	{

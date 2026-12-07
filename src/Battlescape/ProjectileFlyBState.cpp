@@ -18,6 +18,7 @@
  */
 #include <algorithm>
 #include "ProjectileFlyBState.h"
+#include "../Engine/UiBridge.h"
 #include "ExplosionBState.h"
 #include "Projectile.h"
 #include "TileEngine.h"
@@ -586,6 +587,12 @@ bool ProjectileFlyBState::createNewProjectile()
 	if (_action.actor)
 	{
 		_parent->getSave()->appendToHitLog(HITLOG_NEW_SHOT, _action.actor->getFaction());
+		std::string ev = std::string("{\"e\":\"shot\",\"atk\":") + std::to_string(_action.actor->getId())
+			+ ",\"act\":" + std::to_string(static_cast<int>(_action.type))
+			+ ",\"tx\":" + std::to_string(_action.target.x)
+			+ ",\"ty\":" + std::to_string(_action.target.y)
+			+ ",\"tz\":" + std::to_string(_action.target.z) + "}";
+		UiBridge::instance().battleEvent(ev);
 	}
 
 	return true;

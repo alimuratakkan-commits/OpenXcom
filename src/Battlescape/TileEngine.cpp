@@ -19,6 +19,7 @@
 #include <assert.h>
 #include <set>
 #include "TileEngine.h"
+#include "../Engine/UiBridge.h"
 #include "AIModule.h"
 #include "Map.h"
 #include "Camera.h"
@@ -3149,6 +3150,22 @@ bool TileEngine::hitUnit(BattleActionAttack attack, BattleUnit *target, const Po
 
 	const int healthDamage = healthOrig - target->getHealth();
 	const int stunDamage = target->getStunlevel() - stunLevelOrig;
+
+	// agent bridge: structured damage event (single chokepoint for all unit damage)
+	{
+		std::string ev = std::string("{\"e\":\"hit\",\"atk\":")
+			+ (attack.attacker ? std::to_string(attack.attacker->getId()) : std::string("0"))
+			+ ",\"vic\":" + std::to_string(target->getId())
+			+ ",\"dt\":" + std::to_string(static_cast<int>(type->ResistType))
+			+ ",\"raw\":" + std::to_string(damage)
+			+ ",\"hp\":" + std::to_string(healthDamage)
+			+ ",\"stun\":" + std::to_string(stunDamage)
+			+ ",\"vhp\":" + std::to_string(target->getHealth())
+			+ ",\"vstun\":" + std::to_string(target->getStunlevel())
+			+ ",\"vwounds\":" + std::to_string(target->getFatalWounds())
+			+ ",\"dead\":" + (target->getStatus() == STATUS_DEAD ? "true" : "false") + "}";
+		UiBridge::instance().battleEvent(ev);
+	}
 
 	// hit log
 	if (attack.attacker)

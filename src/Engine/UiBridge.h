@@ -16,6 +16,7 @@
 
 #include <string>
 #include <map>
+#include <deque>
 
 namespace OpenXcom
 {
@@ -28,6 +29,8 @@ public:
 	static UiBridge& instance();
 	/// Called every frame from the game loop; services the socket.
 	void update(Game* game);
+	/// Engine hook: append a structured battle event (JSON line) for "events".
+	void battleEvent(const std::string& json);
 
 private:
 	UiBridge() : _listen(-1), _client(-1) { }
@@ -44,6 +47,8 @@ private:
 	int _client;
 	/// Last rendered ASCII map grid per z-level (for "map diff").
 	std::map<int, std::string> _lastMaps;
+	/// Ring buffer of structured battle events (JSON lines), max 300.
+	std::deque<std::string> _events;
 	std::string _in;
 	std::string _out;
 };
