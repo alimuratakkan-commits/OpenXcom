@@ -68,6 +68,8 @@ public:
 	virtual ~State();
 	/// Set interface rules.
 	void setInterface(const std::string &s, bool alterPal = false, SavedBattleGame *battleGame = 0);
+	/// Gets this state's surfaces (draw order).
+	const std::vector<Surface*> &getSurfaces() const { return _surfaces; }
 	/// Set window background.
 	void setWindowBackground(Window *window, const std::string &s);
 	/// Set window background by image name (instead of by interface name).

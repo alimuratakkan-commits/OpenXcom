@@ -36,6 +36,7 @@
 #include "Action.h"
 #include "Exception.h"
 #include "Options.h"
+#include "UiBridge.h"
 #include "CrossPlatform.h"
 #include "FileMap.h"
 #include "Unicode.h"
@@ -156,6 +157,12 @@ void Game::run()
 		{
 			delete _deleted.back();
 			_deleted.pop_back();
+		}
+
+		// Agent UI bridge (no-op unless agentBridgePort > 0)
+		if (Options::agentBridgePort > 0)
+		{
+			UiBridge::instance().update(this);
 		}
 
 		// Initialize active state

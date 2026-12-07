@@ -85,6 +85,8 @@ public:
 	void pushState(State *state);
 	/// Pops the last state from the state stack.
 	void popState();
+	/// Gets the state stack (bottom to top).
+	const std::list<State*>& getStates() const { return _states; }
 	/// Gets the currently loaded language.
 	Language *getLanguage() const { return _lang; }
 	/// Gets the currently loaded saved game.

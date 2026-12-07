@@ -78,6 +78,7 @@ OPT bool oxceQuickSearchButton;
 OPT bool oxceHighlightNewTopics;
 OPT bool oxcePediaShowClipSize;
 OPT int oxcePediaSortResistances; // hidden, unhide if becomes popular?
+OPT int agentBridgePort; // localhost TCP port for agent UI bridge, 0 = disabled
 
 OPT int oxceInterceptTableSize;
 OPT bool oxceEnableSlackingIndicator;

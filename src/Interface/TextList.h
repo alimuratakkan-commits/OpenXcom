@@ -98,6 +98,8 @@ public:
 	int getNumTextLines(size_t row) const;
 	/// Gets the amount of text in the list.
 	size_t getTexts() const;
+	/// Gets the row/cell text surface tree (read-only).
+	const std::vector< std::vector<Text*> > &textCells() const { return _texts; }
 	/// Gets the amount of rows in the list.
 	size_t getRowsDoNotUse() const;
 	/// Gets the index of the last row in the list.

@@ -176,6 +176,7 @@ set ( engine_src
   Engine/SurfaceSet.cpp
   Engine/Timer.cpp
   Engine/TouchState.cpp
+  Engine/UiBridge.cpp
   Engine/Unicode.cpp
   Engine/Yaml.cpp
   Engine/Zoom.cpp

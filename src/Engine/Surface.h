@@ -194,6 +194,8 @@ public:
 	virtual void setVisible(bool visible);
 	/// Gets the surface's visibility.
 	bool getVisible() const;
+	/// Gets whether the surface is hidden.
+	bool getHidden() const { return _hidden; }
 	/// Gets the cropping rectangle for the surface.
 	SurfaceCrop getCrop() const;
 	/**
