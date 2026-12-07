@@ -31,6 +31,7 @@
 #include "../Menu/SaveGameState.h"
 #include "../Geoscape/GeoscapeState.h"
 #include "../Battlescape/Pathfinding.h"
+#include "../Battlescape/TileEngine.h"
 #include "../Battlescape/ExplosionBState.h"
 #include "../Savegame/BattleItem.h"
 #include "../Mod/RuleItem.h"
@@ -146,6 +147,8 @@ void UiBridge::update(Game* game)
 			handle(game, line);
 	}
 
+	checkPendingMove(game);
+
 	// Flush pending output.
 	while (!_out.empty())
 	{
@@ -246,6 +249,48 @@ void UiBridge::battleEvent(const std::string& json)
 	_events.push_back(json);
 	if (_events.size() > 300)
 		_events.pop_front();
+}
+
+void UiBridge::checkPendingMove(Game* game)
+{
+	if (!_pendingMove.active)
+		return;
+	if (SDL_GetTicks() > _pendingMove.deadlineMs) // 30s wall-clock: give up, treat as failed
+	{
+		battleEvent("{\"type\":\"move_failed\",\"id\":" + std::to_string(_pendingMove.unitId)
+			+ ",\"from\":[" + std::to_string(_pendingMove.fx) + "," + std::to_string(_pendingMove.fy)
+			+ "," + std::to_string(_pendingMove.fz) + "],\"to\":[" + std::to_string(_pendingMove.tx)
+			+ "," + std::to_string(_pendingMove.ty) + "," + std::to_string(_pendingMove.tz)
+			+ "],\"reason\":\"timeout\"}");
+		_pendingMove = PendingMove();
+		return;
+	}
+	BattlescapeGame* bg = topBattleGame(game);
+	if (!bg)
+	{
+		_pendingMove = PendingMove(); // battle ended / save loaded: drop silently
+		return;
+	}
+	if (bg->isBusy())
+		return; // walk or another BState still running
+	SavedBattleGame* save = game->getSavedGame() ? game->getSavedGame()->getSavedBattle() : nullptr;
+	BattleUnit* u = save ? findBattleUnit(save, _pendingMove.unitId) : nullptr;
+	if (!u)
+	{
+		_pendingMove = PendingMove();
+		return;
+	}
+	Position p = u->getPosition();
+	if (p.x == _pendingMove.fx && p.y == _pendingMove.fy && p.z == _pendingMove.fz)
+	{
+		// game idle again but the unit never moved: engine silently aborted the walk.
+		battleEvent("{\"type\":\"move_failed\",\"id\":" + std::to_string(_pendingMove.unitId)
+			+ ",\"from\":[" + std::to_string(_pendingMove.fx) + "," + std::to_string(_pendingMove.fy)
+			+ "," + std::to_string(_pendingMove.fz) + "],\"to\":[" + std::to_string(_pendingMove.tx)
+			+ "," + std::to_string(_pendingMove.ty) + "," + std::to_string(_pendingMove.tz)
+			+ "],\"reason\":\"not started\"}");
+	}
+	_pendingMove = PendingMove();
 }
 
 void UiBridge::handle(Game* game, const std::string& line)
@@ -978,6 +1023,22 @@ void UiBridge::handle(Game* game, const std::string& line)
 		}
 		if (Options::battleNewPreviewPath != PATH_NONE)
 			bg->primaryAction(dest);               // confirm -> UnitWalkBState
+		if (dest == u->getPosition())
+		{
+			_out += "ok (already there)\n";
+			return;
+		}
+		// B3: the walk runs async; verify afterwards in checkPendingMove()
+		// and emit a move_failed event if the engine silently aborted.
+		_pendingMove.active = true;
+		_pendingMove.unitId = id;
+		_pendingMove.fx = u->getPosition().x;
+		_pendingMove.fy = u->getPosition().y;
+		_pendingMove.fz = u->getPosition().z;
+		_pendingMove.tx = x;
+		_pendingMove.ty = y;
+		_pendingMove.tz = z;
+		_pendingMove.deadlineMs = SDL_GetTicks() + 30000;
 		_out += "ok (walking)\n";
 		return;
 	}
@@ -1023,6 +1084,39 @@ void UiBridge::handle(Game* game, const std::string& line)
 		{
 			bg->cancelCurrentAction();
 			_out += "err: " + tuErr + "\n";
+			return;
+		}
+		// B3: validate with the engine's OWN queries before committing, so
+		// invalid shots report an error instead of a silent no-op.
+		Position tpos = tgt->getPosition();
+		if (tgt->isOut() || tgt->isOutThresholdExceed())
+		{
+			bg->cancelCurrentAction();
+			_out += "err: target dead/unconscious\n";
+			return;
+		}
+		if (w->getRules()->isOutOfRange(sel->distance3dToPositionSq(tpos)))
+		{
+			bg->cancelCurrentAction();
+			_out += "err: out of range\n";
+			return;
+		}
+		TileEngine* te = save->getTileEngine();
+		Tile* ttile = save->getTile(tpos);
+		if (!ttile)
+		{
+			bg->cancelCurrentAction();
+			_out += "err: target tile invalid\n";
+			return;
+		}
+		// Same line-of-fire query ProjectileFlyBState::init uses; also covers
+		// cross-level shots (no LOF between z-levels without stairs/ramps).
+		Position originVoxel = te->getOriginVoxel(*ca, save->getTile(sel->getPosition()));
+		Position scanVoxel;
+		if (!te->canTargetUnit(&originVoxel, ttile, &scanVoxel, sel, false))
+		{
+			bg->cancelCurrentAction();
+			_out += "err: no line of fire\n";
 			return;
 		}
 		bg->primaryAction(tgt->getPosition());

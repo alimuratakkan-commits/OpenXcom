@@ -574,6 +574,17 @@ bool ProjectileFlyBState::createNewProjectile()
 			{
 				_action.result = "STR_NO_LINE_OF_FIRE";
 			}
+			// B3: make this engine-side silent abort observable for the agent bridge.
+			if (_action.actor)
+			{
+				std::string ev = std::string("{\"e\":\"shot_failed\",\"atk\":") + std::to_string(_action.actor->getId())
+					+ ",\"act\":" + std::to_string(static_cast<int>(_action.type))
+					+ ",\"tx\":" + std::to_string(_action.target.x)
+					+ ",\"ty\":" + std::to_string(_action.target.y)
+					+ ",\"tz\":" + std::to_string(_action.target.z)
+					+ ",\"reason\":\"trajectory blocked\"}";
+				UiBridge::instance().battleEvent(ev);
+			}
 			_unit->abortTurn();
 			_parent->popState();
 			return false;

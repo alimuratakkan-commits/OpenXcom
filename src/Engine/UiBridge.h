@@ -49,6 +49,21 @@ private:
 	std::map<int, std::string> _lastMaps;
 	/// Ring buffer of structured battle events (JSON lines), max 300.
 	std::deque<std::string> _events;
+	/// Deferred verification of a "move" command: the walk runs async in
+	/// BStates; if the unit's position never changed once the game is idle
+	/// again, emit a move_failed event (the engine silently aborted).
+	struct PendingMove
+	{
+		bool active;
+		int unitId;
+		int fx, fy, fz;   // position when the command ran
+		int tx, ty, tz;   // requested destination
+		unsigned long long deadlineMs;
+		PendingMove() : active(false), unitId(0), fx(0), fy(0), fz(0),
+			tx(0), ty(0), tz(0), deadlineMs(0) { }
+	};
+	PendingMove _pendingMove;
+	void checkPendingMove(Game* game);
 	std::string _in;
 	std::string _out;
 };
