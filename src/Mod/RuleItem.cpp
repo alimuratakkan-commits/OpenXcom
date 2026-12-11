@@ -654,6 +654,15 @@ void RuleItem::load(const YAML::YamlNodeReader& node, Mod *mod, const ModScript&
 		}
 	}
 	reader.tryRead("callStrikeAction", _callStrikeActionName);
+	// A5b: on-screen confirmation text shown when the strike is queued ("%d" = ETA in turns).
+	reader.tryRead("callStrikeMessage", _callStrikeMessage);
+	// A5c: named sounds for the fire support call (mod-local BATTLE.CAT indices).
+	if (reader["supportCallSounds"])
+	{
+		const auto& scs = reader["supportCallSounds"];
+		mod->loadSoundOffset(_type, _callSoundLaunch, scs["launch"], "BATTLE.CAT");
+		mod->loadSoundOffset(_type, _callSoundIncoming, scs["incoming"], "BATTLE.CAT");
+	}
 	reader.tryRead("meleePower", _meleePower);
 	reader.tryRead("underwaterOnly", _underwaterOnly);
 	reader.tryRead("landOnly", _landOnly);

@@ -56,6 +56,7 @@
 #include "InfoboxOKState.h"
 #include "UnitFallBState.h"
 #include "../Engine/Logger.h"
+#include "../Engine/UiBridge.h"
 #include "../Savegame/BattleUnitStatistics.h"
 #include "ConfirmEndMissionState.h"
 #include "../fmath.h"
@@ -1931,7 +1932,26 @@ void BattlescapeGame::primaryAction(Position pos)
 						? SupportStrike::AIRSTRIKE : SupportStrike::ARTILLERY;
 					strike.target = pos;
 					strike.turnsRemaining = (strike.kind == SupportStrike::ARTILLERY) ? 3 : 1;
+					const RuleItem* callRules = _currentAction.weapon->getRules();
+					strike.soundLaunch = callRules->getCallSoundLaunch();
+					strike.soundIncoming = callRules->getCallSoundIncoming();
 					_save->addSupportStrike(strike);
+					// A5c: launch sound at call time (impact sound comes from the shell explosion itself).
+					playSound(strike.soundLaunch);
+					// A5b: non-blocking on-screen confirmation; "%d" in the text = ETA in turns.
+					if (!callRules->getCallStrikeMessage().empty())
+					{
+						std::string msg = _parentState->getGame()->getLanguage()->getString(callRules->getCallStrikeMessage());
+						size_t pct = msg.find("%d");
+						if (pct != std::string::npos)
+							msg.replace(pct, 2, std::to_string(strike.turnsRemaining));
+						_parentState->warningLongRaw(msg);
+					}
+					UiBridge::instance().battleEvent(std::string("{\"e\":\"support_call\",\"kind\":\"")
+						+ (strike.kind == SupportStrike::ARTILLERY ? "artillery" : "airstrike")
+						+ "\",\"eta\":" + std::to_string(strike.turnsRemaining)
+						+ ",\"sndLaunch\":" + std::to_string(strike.soundLaunch)
+						+ ",\"sndIncoming\":" + std::to_string(strike.soundIncoming) + "}");
 					cancelCurrentAction();
 				}
 				else

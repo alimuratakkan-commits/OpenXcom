@@ -432,6 +432,8 @@ void SavedBattleGame::load(const YAML::YamlNodeReader& node, Mod *mod, SavedGame
 			strike.target.y = strikeReader["targetY"].readVal<int>(0);
 			strike.target.z = strikeReader["targetZ"].readVal<int>(0);
 			strike.turnsRemaining = strikeReader["turnsRemaining"].readVal<int>(0);
+			strike.soundLaunch = strikeReader["soundLaunch"].readVal<int>(-1);
+			strike.soundIncoming = strikeReader["soundIncoming"].readVal<int>(-1);
 			_supportStrikes.push_back(strike);
 		}
 	}
@@ -646,6 +648,8 @@ void SavedBattleGame::save(YAML::YamlNodeWriter writer) const
 			s.write("targetY", strike.target.y);
 			s.write("targetZ", strike.target.z);
 			s.write("turnsRemaining", strike.turnsRemaining);
+			s.write("soundLaunch", strike.soundLaunch);
+			s.write("soundIncoming", strike.soundIncoming);
 		});
 	_scriptValues.save(writer, _rule->getScriptGlobal());
 }
@@ -1705,6 +1709,17 @@ void SavedBattleGame::processSupportStrikes()
 			// Strike complete (or expired without a valid shot), remove from queue.
 			_supportStrikes.erase(_supportStrikes.begin() + static_cast<long>(i));
 			continue;
+		}
+
+		// A5c: inbound sound (artillery whistle / jet approach) at each firing tick,
+		// before the explosion is queued. Bridge event for deterministic verification.
+		if (strike.soundIncoming != -1 && _battleState && _battleState->getBattleGame())
+		{
+			_battleState->getBattleGame()->playSound(strike.soundIncoming);
+			std::string incKind = (strike.kind == SupportStrike::ARTILLERY) ? "artillery" : "airstrike";
+			UiBridge::instance().battleEvent("{\"e\":\"support_incoming\",\"kind\":\"" + incKind
+				+ "\",\"snd\":" + std::to_string(strike.soundIncoming)
+				+ ",\"turn\":" + std::to_string(getTurn()) + "}");
 		}
 
 		// Trigger explosion using the same path as the `explode` bridge command

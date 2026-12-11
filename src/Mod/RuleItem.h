@@ -477,6 +477,9 @@ private:
 	bool _LOSRequired, _underwaterOnly, _landOnly, _psiReqiured, _manaRequired;
 	int _supportCall = 0; // BT_CALLSTRIKE items: 0 = none, 1 = artillery, 2 = airstrike
 	std::string _callStrikeActionName; // BT_CALLSTRIKE action menu entry name
+	std::string _callStrikeMessage; // A5b: on-screen confirm text key; "%d" replaced with ETA in turns
+	int _callSoundLaunch = -1; // A5c: sound played when the strike call is committed (Mod::NO_SOUND = -1)
+	int _callSoundIncoming = -1; // A5c: sound played at each firing tick (shell/rocket inbound)
 	int _meleePower, _specialType, _vaporColor, _vaporDensity, _vaporProbability;
 	int _vaporColorSurface, _vaporDensitySurface, _vaporProbabilitySurface;
 	std::vector<int> _customItemPreviewIndex;
@@ -1013,6 +1016,9 @@ public:
 	bool isLOSRequired() const;
 	/// Fire support call type for BT_CALLSTRIKE items (0 = none, 1 = artillery, 2 = airstrike).
 	int getSupportCall() const { return _supportCall; }
+	const std::string& getCallStrikeMessage() const { return _callStrikeMessage; }
+	int getCallSoundLaunch() const { return _callSoundLaunch; }
+	int getCallSoundIncoming() const { return _callSoundIncoming; }
 	/// Menu entry name for BT_CALLSTRIKE items.
 	const std::string &getCallStrikeActionName() const { return _callStrikeActionName; }
 	/// Is this item restricted to underwater use?
