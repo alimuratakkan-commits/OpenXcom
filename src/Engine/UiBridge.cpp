@@ -21,6 +21,7 @@
 #include "../Savegame/SavedBattleGame.h"
 #include "../Savegame/BattleUnit.h"
 #include "../Battlescape/BattlescapeState.h"
+#include "../Battlescape/InventoryState.h"
 #include "../Battlescape/BattlescapeGame.h"
 #include "../Battlescape/InfoboxOKState.h"
 #include "../Menu/NewBattleState.h"
@@ -232,6 +233,25 @@ static BattlescapeGame* topBattleGame(Game* game)
 {
 	BattlescapeState* bs = topBattle(game);
 	return bs ? bs->getBattleGame() : 0;
+}
+
+// B6: an InventoryState on the stack is only destroyed at the start of the
+// next game cycle (Game::popState defers deletion into _deleted), which is
+// AFTER LoadGameState::think / newSave replaced the SavedGame — its
+// destructor then touches dangling BattleUnits (addr2line: ~InventoryState
+// -> BattleUnit::getTile). Pop it (and any popups above it) here, while the
+// old game data is still alive; deferred deletion then runs harmlessly.
+static bool popInventoryStates(Game* game)
+{
+	auto hasInv = [game]() {
+		for (State* st : game->getStates())
+			if (dynamic_cast<InventoryState*>(st))
+				return true;
+		return false;
+	};
+	for (int guard = 0; guard < 8 && hasInv(); ++guard)
+		game->popState(); // pops the top; popups above InventoryState go too
+	return !hasInv();
 }
 
 // B5: fire a button's real handler chain via InteractiveSurface::handle —
@@ -1269,6 +1289,7 @@ void UiBridge::handle(Game* game, const std::string& line)
 			_out += "give exact fileName\n";
 			return;
 		}
+		if (!popInventoryStates(game)) { _out += "err: close inventory first\n"; return; }
 		SDL_Color* pal = game->getStates().back()->getPalette();
 		game->pushState(new LoadGameState(OPT_MENU, matches[0].fileName, pal));
 		_out += "ok loading: " + matches[0].displayName + " (" + matches[0].fileName + ")\n";
@@ -1320,6 +1341,7 @@ void UiBridge::handle(Game* game, const std::string& line)
 	if (line.compare(0, 7, "newgame") == 0)
 	{
 		if (topBattle(game)) { _out += "err: in battle; load/quit first\n"; return; }
+		if (!popInventoryStates(game)) { _out += "err: close inventory first\n"; return; }
 		char dtok[32] = {0}; int iron = 0;
 		int cnt = std::sscanf(line.c_str(), "newgame %31s %d", dtok, &iron);
 		GameDifficulty diff = DIFF_VETERAN;
