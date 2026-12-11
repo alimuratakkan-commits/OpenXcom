@@ -188,6 +188,14 @@ ActionMenuState::ActionMenuState(BattleAction *action, int x, int y) : _action(a
 	{
 		addItem(BA_USE, weapon->getPsiAttackName().empty() ? "STR_USE_MIND_PROBE" : weapon->getPsiAttackName(), &id, Options::keyBattleActionItem1);
 	}
+	else if (weapon->getBattleType() == BT_CALLSTRIKE)
+	{
+		// A3 fire support: single targeting action, TU cost from the item's "use" block.
+		if (weapon->getCostUse().Time > 0)
+		{
+			addItem(BA_CALL_STRIKE, weapon->getCallStrikeActionName().empty() ? "STR_CALL_STRIKE" : weapon->getCallStrikeActionName(), &id, Options::keyBattleActionItem1);
+		}
+	}
 
 }
 

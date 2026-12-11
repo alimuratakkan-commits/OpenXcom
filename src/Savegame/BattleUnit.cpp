@@ -2267,6 +2267,10 @@ RuleItemUseCost BattleUnit::getActionTUs(BattleActionType actionType, const Rule
 			case BA_PANIC:
 				cost = item->getCostPanic();
 				break;
+			case BA_CALL_STRIKE:
+				// A3 fire support call; TU cost comes from the item's "use" block.
+				cost = item->getCostUse();
+				break;
 			default:
 				break;
 		}

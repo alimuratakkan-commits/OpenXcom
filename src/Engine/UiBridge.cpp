@@ -37,6 +37,7 @@
 #include "../Battlescape/ExplosionBState.h"
 #include "../Savegame/BattleItem.h"
 #include "../Mod/RuleItem.h"
+#include "../Mod/RuleInventory.h"
 #include "../Mod/Mod.h"
 
 #include <SDL.h>
@@ -619,6 +620,15 @@ void UiBridge::handle(Game* game, const std::string& line)
 			out += ",\"energy\":" + std::to_string(u->getEnergy());
 			out += ",\"tu\":" + std::to_string(u->getTimeUnits());
 			out += ",\"wounds\":" + std::to_string(u->getFatalWounds());
+			{
+				BattleItem* rh = u->getRightHandWeapon();
+				BattleItem* lh = u->getLeftHandWeapon();
+				out += ",\"rh\":\"";
+				jsonEscape(rh ? rh->getRules()->getType() : std::string("-"), out);
+				out += "\",\"lh\":\"";
+				jsonEscape(lh ? lh->getRules()->getType() : std::string("-"), out);
+				out += "\"";
+			}
 			out += ",\"x\":" + std::to_string(p.x);
 			out += ",\"y\":" + std::to_string(p.y);
 			out += ",\"z\":" + std::to_string(p.z) + "}";
@@ -993,7 +1003,8 @@ void UiBridge::handle(Game* game, const std::string& line)
 		else if (!std::strcmp(mode, "throw")) t = BA_THROW;
 		else if (!std::strcmp(mode, "melee")) t = BA_HIT;
 		else if (!std::strcmp(mode, "launch")) t = BA_LAUNCH;
-		else { _out += "err: modes: snap aim auto throw melee launch [left|right]\n"; return; }
+		else if (!std::strcmp(mode, "strike")) t = BA_CALL_STRIKE;
+		else { _out += "err: modes: snap aim auto throw melee launch strike [left|right]\n"; return; }
 		BattlescapeGame* bg = topBattleGame(game);
 		if (!bg) { _out += "not in battlescape\n"; return; }
 		if (bg->isBusy()) { _out += "err: busy\n"; return; }
@@ -1001,6 +1012,12 @@ void UiBridge::handle(Game* game, const std::string& line)
 		if (!u) { _out += "err: no selected unit (use sel first)\n"; return; }
 		BattleItem* w = (hand[0] == 'l') ? u->getLeftHandWeapon() : u->getRightHandWeapon();
 		if (!w) { _out += "err: empty hand\n"; return; }
+		// A3: BA_CALL_STRIKE only valid with BT_CALLSTRIKE items, and vice versa.
+		if ((t == BA_CALL_STRIKE) != (w->getRules()->getBattleType() == BT_CALLSTRIKE))
+		{
+			_out += "err: strike mode requires a call-strike item in hand\n";
+			return;
+		}
 		BattleAction* ca = bg->getCurrentAction();
 		ca->type = t;
 		ca->actor = u;
@@ -1031,6 +1048,54 @@ void UiBridge::handle(Game* game, const std::string& line)
 		if (bg->isBusy()) { _out += "err: busy\n"; return; }
 		bg->primaryAction(Position(x, y, z));
 		_out += "ok\n";
+		return;
+	}
+
+	if (line.compare(0, 5, "give ") == 0)
+	{
+		// A3 test helper: create an item from the mod rules and put it on a battle unit.
+		int unitId = 0;
+		char itemBuf[64] = {0};
+		if (std::sscanf(line.c_str(), "give %d %63s", &unitId, itemBuf) != 2)
+		{
+			_out += "err: usage give <unitId> <itemName>\n";
+			return;
+		}
+		BattlescapeGame* bg = topBattleGame(game);
+		if (!bg) { _out += "not in battlescape\n"; return; }
+		if (bg->isBusy()) { _out += "err: busy\n"; return; }
+		SavedBattleGame* save = game->getSavedGame()->getSavedBattle();
+		if (!save) { _out += "err: no battle\n"; return; }
+		BattleUnit* u = 0;
+		for (BattleUnit* bu : *save->getUnits())
+		{
+			if (bu->getId() == unitId) { u = bu; break; }
+		}
+		if (!u) { _out += "err: no unit with id " + std::to_string(unitId) + "\n"; return; }
+		RuleItem* rule = game->getMod()->getItem(std::string(itemBuf), false);
+		if (!rule) { _out += "err: no such item: " + std::string(itemBuf) + "\n"; return; }
+		BattleItem* item = new BattleItem(rule, save->getCurrentItemId());
+		// Prefer an empty hand so `act`/menus can use it right away; otherwise just pack it.
+		const RuleInventory* rightSlot = 0;
+		const RuleInventory* leftSlot = 0;
+		for (const auto& kv : *game->getMod()->getInventories())
+		{
+			if (kv.second->isRightHand()) rightSlot = kv.second;
+			else if (kv.second->isLeftHand()) leftSlot = kv.second;
+		}
+		const RuleInventory* slot = 0;
+		if (rightSlot && !u->getRightHandWeapon()) slot = rightSlot;
+		else if (leftSlot && !u->getLeftHandWeapon()) slot = leftSlot;
+		item->setUnit(u);
+		if (slot)
+		{
+			item->setSlot(slot);
+			item->setSlotX(0);
+			item->setSlotY(0);
+		}
+		u->getInventory()->push_back(item);
+		_out += "ok unit=" + std::to_string(unitId) + " item=" + rule->getType()
+			+ " slot=" + (slot ? slot->getId() : std::string("pack")) + "\n";
 		return;
 	}
 

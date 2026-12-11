@@ -643,6 +643,17 @@ void RuleItem::load(const YAML::YamlNodeReader& node, Mod *mod, const ModScript&
 	reader.tryRead("targetMatrix", _targetMatrix);
 	reader.tryRead("convertToCivilian", _convertToCivilian);
 	reader.tryRead("LOSRequired", _LOSRequired);
+	// A3 fire support: supportCall selects the strike kind queued by BT_CALLSTRIKE items.
+	{
+		std::string supportCallStr;
+		if (reader.tryRead("supportCall", supportCallStr))
+		{
+			if (supportCallStr == "artillery") _supportCall = 1;
+			else if (supportCallStr == "airstrike") _supportCall = 2;
+			else _supportCall = 0;
+		}
+	}
+	reader.tryRead("callStrikeAction", _callStrikeActionName);
 	reader.tryRead("meleePower", _meleePower);
 	reader.tryRead("underwaterOnly", _underwaterOnly);
 	reader.tryRead("landOnly", _landOnly);

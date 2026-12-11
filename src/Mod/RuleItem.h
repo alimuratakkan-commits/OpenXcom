@@ -31,7 +31,7 @@
 namespace OpenXcom
 {
 
-enum BattleType { BT_NONE, BT_FIREARM, BT_AMMO, BT_MELEE, BT_GRENADE, BT_PROXIMITYGRENADE, BT_MEDIKIT, BT_SCANNER, BT_MINDPROBE, BT_PSIAMP, BT_FLARE, BT_CORPSE };
+enum BattleType { BT_NONE, BT_FIREARM, BT_AMMO, BT_MELEE, BT_GRENADE, BT_PROXIMITYGRENADE, BT_MEDIKIT, BT_SCANNER, BT_MINDPROBE, BT_PSIAMP, BT_FLARE, BT_CORPSE, BT_CALLSTRIKE };
 enum BattleFuseType { BFT_NONE = -3, BFT_INSTANT = -2, BFT_SET = -1, BFT_FIX_MIN = 0, BFT_FIX_MAX = 64 };
 enum BattleMediKitType { BMT_NORMAL = 0, BMT_HEAL = 1, BMT_STIMULANT = 2, BMT_PAINKILLER = 3 };
 enum BattleMediKitAction { BMA_HEAL = 1, BMA_STIMULANT = 2, BMA_PAINKILLER = 4 };
@@ -83,6 +83,8 @@ enum BattleActionType : Uint8
 	BA_TRIGGER_PROXY_GRENADE = 18,
 
 	BA_SELF_DESTRUCT = 19,
+
+	BA_CALL_STRIKE = 20,
 };
 
 enum class BattleActionOrigin { CENTRE = 0, LEFT, RIGHT }; // Used for off-centre shooting.
@@ -473,6 +475,8 @@ private:
 	int _targetMatrix;
 	bool _convertToCivilian;
 	bool _LOSRequired, _underwaterOnly, _landOnly, _psiReqiured, _manaRequired;
+	int _supportCall = 0; // BT_CALLSTRIKE items: 0 = none, 1 = artillery, 2 = airstrike
+	std::string _callStrikeActionName; // BT_CALLSTRIKE action menu entry name
 	int _meleePower, _specialType, _vaporColor, _vaporDensity, _vaporProbability;
 	int _vaporColorSurface, _vaporDensitySurface, _vaporProbabilitySurface;
 	std::vector<int> _customItemPreviewIndex;
@@ -1007,6 +1011,10 @@ public:
 	bool convertToCivilian() const { return _convertToCivilian; }
 	/// Check if LOS is required to use this item (only applies to psionic type items)
 	bool isLOSRequired() const;
+	/// Fire support call type for BT_CALLSTRIKE items (0 = none, 1 = artillery, 2 = airstrike).
+	int getSupportCall() const { return _supportCall; }
+	/// Menu entry name for BT_CALLSTRIKE items.
+	const std::string &getCallStrikeActionName() const { return _callStrikeActionName; }
 	/// Is this item restricted to underwater use?
 	bool isWaterOnly() const;
 	/// Is this item restricted to land use?

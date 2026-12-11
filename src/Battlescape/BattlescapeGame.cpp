@@ -1734,7 +1734,7 @@ void BattlescapeGame::primaryAction(Position pos)
 
 	if (_currentAction.targeting && _save->getSelectedUnit())
 	{
-		if (_currentAction.type != BA_THROW && _currentAction.weapon && _currentAction.weapon->getRules()->isOutOfRange(_currentAction.actor->distance3dToPositionSq(pos)))
+		if (_currentAction.type != BA_THROW && _currentAction.type != BA_CALL_STRIKE && _currentAction.weapon && _currentAction.weapon->getRules()->isOutOfRange(_currentAction.actor->distance3dToPositionSq(pos)))
 		{
 			_parentState->warning("STR_OUT_OF_RANGE");
 			return;
@@ -1903,6 +1903,40 @@ void BattlescapeGame::primaryAction(Position pos)
 				else if (knowTarget)
 				{
 					//TODO: add `warning` that we can't target given unit
+				}
+			}
+		}
+		else if (_currentAction.type == BA_CALL_STRIKE && _currentAction.weapon &&
+			_currentAction.weapon->getRules()->getBattleType() == BT_CALLSTRIKE)
+		{
+			// A3 player-triggered fire support: target any tile on the map;
+			// items with LOSRequired (laser pointer) need a clear line of sight.
+			Tile *targetTile = _save->getTile(pos);
+			if (!targetTile)
+			{
+				// no tile there, ignore the click
+			}
+			else if (_currentAction.weapon->getRules()->isLOSRequired() &&
+				!_save->getTileEngine()->isTileInLOS(&_currentAction, targetTile, false))
+			{
+				_parentState->warning("STR_LINE_OF_SIGHT_REQUIRED");
+			}
+			else
+			{
+				std::string error;
+				if (_currentAction.spendTU(&error))
+				{
+					SupportStrike strike;
+					strike.kind = (_currentAction.weapon->getRules()->getSupportCall() == 2)
+						? SupportStrike::AIRSTRIKE : SupportStrike::ARTILLERY;
+					strike.target = pos;
+					strike.turnsRemaining = (strike.kind == SupportStrike::ARTILLERY) ? 3 : 1;
+					_save->addSupportStrike(strike);
+					cancelCurrentAction();
+				}
+				else
+				{
+					_parentState->warning(error);
 				}
 			}
 		}
