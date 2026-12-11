@@ -239,7 +239,7 @@ static BattlescapeGame* topBattleGame(Game* game)
 // onMouseRelease + onMouseClick (the dominant convention, 600+ call sites).
 // If the press handler already changed the state stack (button may be
 // destroyed), skip UP; if the stack only grew (popup pushed), unpress.
-static bool clickButtonDirect(Game* game, TextButton* b, std::string& why)
+static bool clickButtonDirect(Game* game, InteractiveSurface* b, std::string& why)
 {
 	if (game->getStates().empty()) { why = "no state"; return false; }
 	if (!b->hasMouseHandlers()) { why = "no mouse handler hooked"; return false; }
@@ -400,6 +400,8 @@ void UiBridge::handle(Game* game, const std::string& line)
 			out += ",\"w\":"; out += std::to_string(s->getWidth());
 			out += ",\"h\":"; out += std::to_string(s->getHeight());
 			out += ",\"vis\":"; out += (s->getVisible() && !s->getHidden()) ? "true" : "false";
+			if (InteractiveSurface* iv = dynamic_cast<InteractiveSurface*>(s))
+			{ out += ",\"handlers\":"; out += iv->hasMouseHandlers() ? "true" : "false"; }
 			out += ",\"text\":\"";
 			jsonEscape(text, out);
 			out += "\"}";
@@ -901,10 +903,12 @@ void UiBridge::handle(Game* game, const std::string& line)
 		const std::vector<Surface*>& surfaces = top->getSurfaces();
 		if (n < 0 || static_cast<size_t>(n) >= surfaces.size())
 		{ _out += "err: element index out of range (0.." + std::to_string(surfaces.size() - 1) + ")\n"; return; }
-		TextButton* b = dynamic_cast<TextButton*>(surfaces[n]);
-		if (!b) { _out += "err: element " + std::to_string(n) + " is not a button\n"; return; }
+		InteractiveSurface* b = dynamic_cast<InteractiveSurface*>(surfaces[n]);
+		if (!b) { _out += "err: element " + std::to_string(n) + " is not interactive\n"; return; }
 		if (!b->getVisible() || b->getHidden()) { _out += "err: button hidden\n"; return; }
-		std::string label = b->getText();
+		std::string label;
+		if (TextButton* tb = dynamic_cast<TextButton*>(b)) label = tb->getText();
+		else label = "icon-button";
 		std::string why;
 		if (!clickButtonDirect(game, b, why)) { _out += "err: " + why + "\n"; return; }
 		_out += "ok: activated [" + std::to_string(n) + "] '" + label + "'\n";
