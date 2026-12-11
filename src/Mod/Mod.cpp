@@ -3522,6 +3522,8 @@ void Mod::loadFile(const FileMap::FileRecord &filerec, ModScript &parsers)
 	{
 		BattleStartEquipment bse;
 		bse.item = ruleReader["item"].readVal<std::string>();
+		if (ruleReader["slot"])
+			bse.slot = ruleReader["slot"].readVal<std::string>();
 		bse.perUnit = true;
 		if (ruleReader["perUnit"])
 			bse.perUnit = ruleReader["perUnit"].readVal<bool>();

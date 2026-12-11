@@ -158,6 +158,7 @@ public:
 	struct BattleStartEquipment
 	{
 		std::string item;
+		std::string slot = "STR_BELT";
 		bool perUnit;
 	};
 

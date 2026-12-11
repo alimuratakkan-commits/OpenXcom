@@ -2538,7 +2538,7 @@ void BattlescapeGenerator::applyBattleStartEquipment()
 		auto give = [&](BattleUnit *bu) -> bool
 		{
 			BattleItem *bi = new BattleItem(rule, _save->getCurrentItemId());
-			RuleInventory *belt = mod->getInventory("STR_BELT");
+			RuleInventory *belt = mod->getInventory(bse.slot);
 			bool placed = belt && bu->fitItemToInventory(belt, bi);
 			if (!placed)
 				placed = bu->addItem(bi, mod, false, true);
