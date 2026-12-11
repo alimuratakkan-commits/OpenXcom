@@ -7,6 +7,7 @@
 #include "Options.h"
 #include "Surface.h"
 #include "InteractiveSurface.h"
+#include "Action.h"
 #include "../Interface/Window.h"
 #include "../Interface/TextButton.h"
 #include "../Interface/TextList.h"
@@ -231,6 +232,50 @@ static BattlescapeGame* topBattleGame(Game* game)
 {
 	BattlescapeState* bs = topBattle(game);
 	return bs ? bs->getBattleGame() : 0;
+}
+
+// B5: fire a button's real handler chain via InteractiveSurface::handle —
+// no SDL event queue involved. DOWN fires onMousePress handlers; UP fires
+// onMouseRelease + onMouseClick (the dominant convention, 600+ call sites).
+// If the press handler already changed the state stack (button may be
+// destroyed), skip UP; if the stack only grew (popup pushed), unpress.
+static bool clickButtonDirect(Game* game, TextButton* b, std::string& why)
+{
+	if (game->getStates().empty()) { why = "no state"; return false; }
+	if (!b->hasMouseHandlers()) { why = "no mouse handler hooked"; return false; }
+	State* top = game->getStates().back();
+	SDL_Event ev;
+	std::memset(&ev, 0, sizeof(ev));
+	ev.type = SDL_MOUSEBUTTONDOWN;
+	ev.button.button = SDL_BUTTON_LEFT;
+	ev.button.state = SDL_PRESSED;
+	ev.button.x = static_cast<Sint16>(b->getX() + b->getWidth() / 2);
+	ev.button.y = static_cast<Sint16>(b->getY() + b->getHeight() / 2);
+	Action down(&ev, 1.0, 1.0, 0, 0);
+	size_t nBefore = game->getStates().size();
+	b->handle(&down, top);
+	if (game->getStates().empty()) return true; // stack emptied; button gone
+	if (game->getStates().back() == top)
+	{
+		ev.type = SDL_MOUSEBUTTONUP;
+		ev.button.state = SDL_RELEASED;
+		Action up(&ev, 1.0, 1.0, 0, 0);
+		b->handle(&up, top);
+	}
+	else if (game->getStates().size() > nBefore)
+	{
+		b->unpress(top); // popup pushed; button still alive, clear pressed visual
+	}
+	return true;
+}
+
+static std::string normBtnText(const std::string& s)
+{
+	size_t a = s.find_first_not_of(" \t");
+	size_t z = s.find_last_not_of(" \t");
+	std::string t = (a == std::string::npos) ? std::string() : s.substr(a, z - a + 1);
+	for (auto& c : t) c = (char)std::toupper((unsigned char)c);
+	return t;
 }
 
 static BattleUnit* findBattleUnit(SavedBattleGame* save, int id)
@@ -780,6 +825,10 @@ void UiBridge::handle(Game* game, const std::string& line)
 			target = first;
 		if (target)
 		{
+			std::string why;
+			if (clickButtonDirect(game, target, why)) { _out += "ok\n"; return; }
+			if (why != "no mouse handler hooked") { _out += "err: " + why + "\n"; return; }
+			// legacy fallback: SDL event push (widgets with no hooked handler)
 			int x = target->getX() + target->getWidth() / 2;
 			int y = target->getY() + target->getHeight() / 2;
 			SDL_Event ev;
@@ -806,6 +855,59 @@ void UiBridge::handle(Game* game, const std::string& line)
 			return;
 		}
 		_out += "err: no visible button\n";
+		return;
+	}
+
+	// ---- B5: click-free button triggers (direct handler, no SDL events) ----
+	if (line.compare(0, 6, "press ") == 0)
+	{
+		if (game->getStates().empty()) { _out += "err: no state\n"; return; }
+		std::string w = normBtnText(line.substr(6));
+		if (w.empty()) { _out += "err: empty button text\n"; return; }
+		State* top = game->getStates().back();
+		const std::vector<Surface*>& surfaces = top->getSurfaces();
+		TextButton* exact = 0;
+		TextButton* sub = 0;
+		int matches = 0;
+		for (size_t i = 0; i != surfaces.size(); ++i)
+		{
+			TextButton* b = dynamic_cast<TextButton*>(surfaces[i]);
+			if (!b || !b->getVisible() || b->getHidden())
+				continue;
+			std::string t = normBtnText(b->getText());
+			if (t == w) { exact = b; break; }
+			if (t.find(w) != std::string::npos)
+			{
+				matches++;
+				if (!sub) sub = b;
+			}
+		}
+		TextButton* target = exact ? exact : sub;
+		if (!target) { _out += "err: no button matching '" + line.substr(6) + "'\n"; return; }
+		std::string label = target->getText(); // capture BEFORE click (state may pop)
+		std::string why;
+		if (!clickButtonDirect(game, target, why)) { _out += "err: " + why + "\n"; return; }
+		_out += "ok: pressed '" + label + "'";
+		if (!exact && matches > 1) _out += " (" + std::to_string(matches) + " substring matches, took first)";
+		_out += "\n";
+		return;
+	}
+
+	if (line.compare(0, 9, "activate ") == 0)
+	{
+		if (game->getStates().empty()) { _out += "err: no state\n"; return; }
+		int n = std::atoi(line.c_str() + 9);
+		State* top = game->getStates().back();
+		const std::vector<Surface*>& surfaces = top->getSurfaces();
+		if (n < 0 || static_cast<size_t>(n) >= surfaces.size())
+		{ _out += "err: element index out of range (0.." + std::to_string(surfaces.size() - 1) + ")\n"; return; }
+		TextButton* b = dynamic_cast<TextButton*>(surfaces[n]);
+		if (!b) { _out += "err: element " + std::to_string(n) + " is not a button\n"; return; }
+		if (!b->getVisible() || b->getHidden()) { _out += "err: button hidden\n"; return; }
+		std::string label = b->getText();
+		std::string why;
+		if (!clickButtonDirect(game, b, why)) { _out += "err: " + why + "\n"; return; }
+		_out += "ok: activated [" + std::to_string(n) + "] '" + label + "'\n";
 		return;
 	}
 

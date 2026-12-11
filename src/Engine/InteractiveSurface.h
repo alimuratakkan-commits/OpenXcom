@@ -67,6 +67,8 @@ public:
 	virtual void setFocus(bool focus, bool modal = false);
 	/// Gets the focus of this surface.
 	bool isFocused() const;
+	/// B5 UiBridge: true if any mouse press/release/click handler is hooked.
+	bool hasMouseHandlers() const { return !_press.empty() || !_release.empty() || !_click.empty(); }
 	/// Unpresses the surface.
 	virtual void unpress(State *state);
 	/// Hooks an action handler to a mouse click on the surface.
