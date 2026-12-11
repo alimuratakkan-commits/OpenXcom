@@ -154,6 +154,13 @@ public:
 	/// Number of opacity levels.
 	constexpr static int TransparenciesOpacityLevels = 4;
 
+	/// Item auto-placed on player soldiers at battle start (battleStartEquipment ruleset section).
+	struct BattleStartEquipment
+	{
+		std::string item;
+		bool perUnit;
+	};
+
 private:
 	Music *_muteMusic;
 	Sound *_muteSound;
@@ -214,6 +221,7 @@ private:
 	std::vector<std::pair<std::string, ExtraSounds *> > _extraSounds;
 	std::map<std::string, ExtraStrings *> _extraStrings;
 	std::vector<StatString*> _statStrings;
+	std::vector<BattleStartEquipment> _battleStartEquipment;
 	std::vector<RuleDamageType*> _damageTypes;
 	std::map<std::string, RuleMusic *> _musicDefs;
 
@@ -1087,6 +1095,8 @@ public:
 	const std::map<std::string, ExtraStrings *> &getExtraStrings() const;
 	/// Gets the list of StatStrings.
 	const std::vector<StatString *> &getStatStrings() const;
+	/// Item auto-placed on player soldiers at battle start (battleStartEquipment ruleset section).
+	const std::vector<BattleStartEquipment> &getBattleStartEquipment() const;
 	/// Gets the research-requirements for Psi-Lab (it's a cache for psiStrengthEval)
 	const std::vector<const RuleResearch*> &getPsiRequirements() const;
 	/// Returns the sorted list of inventories.

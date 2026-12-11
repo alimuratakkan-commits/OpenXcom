@@ -116,6 +116,7 @@ private:
 	int loadExtraTerrain(RuleTerrain *terrain);
 	/// Hide the "weapon pile".
 	void sendItemsToLimbo();
+	void applyBattleStartEquipment();
 	/// Fills power sources with an alien fuel object.
 	void fuelPowerSources();
 	/// Possibly explodes ufo power sources.

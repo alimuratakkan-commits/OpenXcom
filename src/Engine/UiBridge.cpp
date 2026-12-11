@@ -629,6 +629,29 @@ void UiBridge::handle(Game* game, const std::string& line)
 				jsonEscape(lh ? lh->getRules()->getType() : std::string("-"), out);
 				out += "\"";
 			}
+			{
+				out += ",\"inv\":[";
+				for (BattleItem* bi : *u->getInventory())
+				{
+					if (out.back() != '[') out += ",";
+					std::string slotName = "?";
+					if (bi->getSlot())
+					{
+						for (const std::string& invName : game->getMod()->getInvsList())
+						{
+							if (game->getMod()->getInventory(invName) == bi->getSlot())
+							{
+								slotName = invName;
+								break;
+							}
+						}
+					}
+					out += "\"";
+					jsonEscape(bi->getRules()->getType() + "@" + slotName, out);
+					out += "\"";
+				}
+				out += "]";
+			}
 			out += ",\"x\":" + std::to_string(p.x);
 			out += ",\"y\":" + std::to_string(p.y);
 			out += ",\"z\":" + std::to_string(p.z) + "}";

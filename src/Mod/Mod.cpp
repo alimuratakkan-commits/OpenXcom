@@ -3518,6 +3518,16 @@ void Mod::loadFile(const FileMap::FileRecord &filerec, ModScript &parsers)
 		_statStrings.push_back(statString);
 	}
 
+	for (const auto& ruleReader : iterateRulesSpecific("battleStartEquipment"))
+	{
+		BattleStartEquipment bse;
+		bse.item = ruleReader["item"].readVal<std::string>();
+		bse.perUnit = true;
+		if (ruleReader["perUnit"])
+			bse.perUnit = ruleReader["perUnit"].readVal<bool>();
+		_battleStartEquipment.push_back(bse);
+	}
+
 	for (const auto& ruleReader : iterateRulesSpecific("interfaces"))
 	{
 		RuleInterface *rule = loadRule(ruleReader, &_interfaces);
@@ -4913,6 +4923,11 @@ const std::map<std::string, ExtraStrings *> &Mod::getExtraStrings() const
 const std::vector<StatString *> &Mod::getStatStrings() const
 {
 	return _statStrings;
+}
+
+const std::vector<Mod::BattleStartEquipment> &Mod::getBattleStartEquipment() const
+{
+	return _battleStartEquipment;
 }
 
 /**

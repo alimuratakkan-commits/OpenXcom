@@ -939,6 +939,11 @@ void BattlescapeGenerator::run()
 		sendItemsToLimbo();
 	}
 
+	if (!isPreview)
+	{
+		applyBattleStartEquipment();
+	}
+
 	if (!isPreview && _generateFuel)
 	{
 		fuelPowerSources();
@@ -2505,6 +2510,90 @@ void BattlescapeGenerator::sendItemsToLimbo()
 	// beautify
 	std::sort(allItems->begin(), allItems->end(), [](const BattleItem* a, const BattleItem* b) { return a->getId() < b->getId(); });
 	std::sort(takeHomeGuaranteed->begin(), takeHomeGuaranteed->end(), [](const BattleItem* a, const BattleItem* b) { return a->getId() < b->getId(); });
+}
+
+/**
+ * Auto-place mod-defined battleStartEquipment items on player soldiers.
+ * perUnit=true: every soldier that doesn't already carry one gets the item;
+ * perUnit=false: the first soldier gets it, unless any soldier already carries one.
+ * Items prefer the belt (shoulder) slot, then vanilla auto-placement.
+ */
+void BattlescapeGenerator::applyBattleStartEquipment()
+{
+	Mod *mod = _game->getMod();
+	for (const Mod::BattleStartEquipment& bse : mod->getBattleStartEquipment())
+	{
+		RuleItem *rule = mod->getItem(bse.item, false);
+		if (!rule)
+			continue;
+		auto hasItem = [rule](BattleUnit *bu)
+		{
+			for (BattleItem *bi : *bu->getInventory())
+			{
+				if (bi->getRules()->getType() == rule->getType())
+					return true;
+			}
+			return false;
+		};
+		auto give = [&](BattleUnit *bu) -> bool
+		{
+			BattleItem *bi = new BattleItem(rule, _save->getCurrentItemId());
+			RuleInventory *belt = mod->getInventory("STR_BELT");
+			bool placed = belt && bu->fitItemToInventory(belt, bi);
+			if (!placed)
+				placed = bu->addItem(bi, mod, false, true);
+			if (!placed)
+			{
+				// standard-issue gear: ignore the vanilla overweight rule, but still respect physical space.
+				for (const std::string& invName : mod->getInvsList())
+				{
+					RuleInventory *slot = mod->getInventory(invName);
+					if (slot->getType() == INV_SLOT && bu->fitItemToInventory(slot, bi))
+					{
+						placed = true;
+						break;
+					}
+				}
+			}
+			if (placed)
+				bi->setXCOMProperty(true);
+			else
+				delete bi;
+			return placed;
+		};
+		if (bse.perUnit)
+		{
+			for (BattleUnit *bu : *_save->getUnits())
+			{
+				if (bu->getFaction() != FACTION_PLAYER || !bu->getGeoscapeSoldier())
+					continue;
+				if (!hasItem(bu))
+					give(bu);
+			}
+		}
+		else
+		{
+			bool anyoneHas = false;
+			for (BattleUnit *bu : *_save->getUnits())
+			{
+				if (bu->getFaction() == FACTION_PLAYER && bu->getGeoscapeSoldier() && hasItem(bu))
+				{
+					anyoneHas = true;
+					break;
+				}
+			}
+			if (!anyoneHas)
+			{
+				for (BattleUnit *bu : *_save->getUnits())
+				{
+					if (bu->getFaction() != FACTION_PLAYER || !bu->getGeoscapeSoldier())
+						continue;
+					if (give(bu))
+						break;
+				}
+			}
+		}
+	}
 }
 
 /**
