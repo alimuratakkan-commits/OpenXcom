@@ -322,6 +322,8 @@ void Inventory::drawItems()
 		// Soldier items
 		for (auto* invItem : *_selUnit->getInventory())
 		{
+			if (!invItem->getSlot())
+				continue; // corrupt/legacy item with no slot: never draw (would segfault)
 			const Surface *frame = invItem->getBigSprite(texture, save, _animFrame);
 
 			if (invItem == _selItem || !frame)

@@ -1075,27 +1075,57 @@ void UiBridge::handle(Game* game, const std::string& line)
 		RuleItem* rule = game->getMod()->getItem(std::string(itemBuf), false);
 		if (!rule) { _out += "err: no such item: " + std::string(itemBuf) + "\n"; return; }
 		BattleItem* item = new BattleItem(rule, save->getCurrentItemId());
-		// Prefer an empty hand so `act`/menus can use it right away; otherwise just pack it.
-		const RuleInventory* rightSlot = 0;
-		const RuleInventory* leftSlot = 0;
+		// Prefer an empty hand (so `act`/menus can use it right away), then vanilla
+		// pack placement (allowAutoLoadout=true: soldiers only get pack slots with it).
+		bool placed = false;
 		for (const auto& kv : *game->getMod()->getInventories())
 		{
-			if (kv.second->isRightHand()) rightSlot = kv.second;
-			else if (kv.second->isLeftHand()) leftSlot = kv.second;
+			if (!kv.second->isRightHand() && !kv.second->isLeftHand())
+				continue;
+			if (u->fitItemToInventory(kv.second, item)) { placed = true; break; }
 		}
-		const RuleInventory* slot = 0;
-		if (rightSlot && !u->getRightHandWeapon()) slot = rightSlot;
-		else if (leftSlot && !u->getLeftHandWeapon()) slot = leftSlot;
-		item->setUnit(u);
-		if (slot)
+		if (!placed)
+			placed = u->addItem(item, game->getMod(), false, true);
+		if (!placed)
 		{
-			item->setSlot(slot);
-			item->setSlotX(0);
-			item->setSlotY(0);
+			delete item;
+			_out += "err: no room for item on unit " + std::to_string(unitId) + "\n";
+			return;
 		}
-		u->getInventory()->push_back(item);
 		_out += "ok unit=" + std::to_string(unitId) + " item=" + rule->getType()
-			+ " slot=" + (slot ? slot->getId() : std::string("pack")) + "\n";
+			+ " slot=" + (item->getSlot() ? item->getSlot()->getId() : std::string("?")) + "\n";
+		return;
+	}
+
+	if (line == "fixslots")
+	{
+		// Repair legacy/corrupt saves: items whose inventory slot pointer is null
+		// (e.g. created by an older 'give' build) would segfault Inventory::drawItems.
+		BattlescapeGame* bg = topBattleGame(game);
+		if (!bg) { _out += "not in battlescape\n"; return; }
+		if (bg->isBusy()) { _out += "err: busy\n"; return; }
+		SavedBattleGame* save = game->getSavedGame() ? game->getSavedGame()->getSavedBattle() : nullptr;
+		if (!save) { _out += "err: no battle\n"; return; }
+		int fixed = 0, lost = 0;
+		for (BattleUnit* bu : *save->getUnits())
+		{
+			for (BattleItem* bi : *bu->getInventory())
+			{
+				if (bi->getSlot())
+					continue;
+				bool placed = false;
+				for (const auto& s : game->getMod()->getInvsList())
+				{
+					RuleInventory* slot = game->getMod()->getInventory(s);
+					if (!slot || slot->getType() == INV_GROUND)
+						continue;
+					if (bu->fitItemToInventory(slot, bi)) { placed = true; break; }
+				}
+				if (placed) ++fixed;
+				else ++lost;
+			}
+		}
+		_out += "ok fixed=" + std::to_string(fixed) + " unplaceable=" + std::to_string(lost) + "\n";
 		return;
 	}
 
