@@ -3547,6 +3547,16 @@ void Mod::loadFile(const FileMap::FileRecord &filerec, ModScript &parsers)
 			_supportBudget.requirePact = ruleReader["requirePact"].readVal<bool>();
 		if (ruleReader["alienSympathizerMaxFunding"])
 			_supportBudget.alienSympathizerMaxFunding = ruleReader["alienSympathizerMaxFunding"].readVal<int>();
+		if (ruleReader["alienArtilleryShots"])
+			_supportBudget.alienArtilleryShots = ruleReader["alienArtilleryShots"].readVal<int>();
+		if (ruleReader["alienArtilleryEta"])
+			_supportBudget.alienArtilleryEta = ruleReader["alienArtilleryEta"].readVal<int>();
+		if (ruleReader["alienWeapon"])
+			_supportBudget.alienWeapon = ruleReader["alienWeapon"].readVal<std::string>();
+		if (ruleReader["alienSoundLaunch"])
+			_supportBudget.alienSoundLaunch = ruleReader["alienSoundLaunch"].readVal<int>();
+		if (ruleReader["alienSoundIncoming"])
+			_supportBudget.alienSoundIncoming = ruleReader["alienSoundIncoming"].readVal<int>();
 		_hasSupportBudget = true;
 	}
 

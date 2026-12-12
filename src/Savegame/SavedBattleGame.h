@@ -38,6 +38,7 @@ struct SupportStrike
 	int soundLaunch = -1; // A5c: resolved BATTLE.CAT indices (Mod::NO_SOUND = -1)
 	int soundIncoming = -1;
 	std::string weapon = "STR_HIGH_EXPLOSIVE"; // A4: payload item rule (power/radius/damageType)
+	bool hostile = false; // A6: fired by the enemy (against the player)
 	// turnsRemaining semantics (decremented at each endTurn before the shot decision):
 	// Artillery queued at 3: tick->2 first shot (bracket +3 X), tick->1 second (bracket -3 X),
 	//   tick->0 third (direct hit), tick->-1 removed.
@@ -169,6 +170,8 @@ private:
 	std::string _supportCountry;
 	int _supportFunding = 0;
 	bool _supportPact = false;
+	// A6: hostile artillery rounds remaining this battle (alien-sympathizer country).
+	int _alienSupportRemaining = 0;
 
 	/// Selects a soldier.
 	BattleUnit *selectPlayerUnit(int dir, bool checkReselect = false, bool setReselect = false, bool checkInventory = false);
@@ -716,6 +719,8 @@ public:
 	void addSupportStrike(const SupportStrike& strike);
 	/// Process support strikes countdown and trigger impacts (called at turn transition).
 	void processSupportStrikes();
+	/// A6: queue one hostile artillery strike at the start of an alien turn.
+	void queueAlienSupportStrike();
 
 	// F9 spotter: active spot areas access.
 	const std::vector<SpotArea>& getSpotAreas() const { return _spotAreas; }
@@ -731,6 +736,8 @@ public:
 	void setSupportArtilleryRemaining(int value) { _supportArtilleryRemaining = value; }
 	bool getSupportAlienSympathizer() const { return _supportAlienSympathizer; }
 	const std::string& getSupportCountry() const { return _supportCountry; }
+	int getAlienSupportRemaining() const { return _alienSupportRemaining; }
+	void setAlienSupportRemaining(int n) { _alienSupportRemaining = n; }
 	int getSupportFunding() const { return _supportFunding; }
 	bool getSupportPact() const { return _supportPact; }
 	void setSupportBudgetInfo(const std::string& country, int funding, bool pact, bool alienSympathizer)

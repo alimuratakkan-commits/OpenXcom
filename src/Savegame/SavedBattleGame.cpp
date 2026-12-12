@@ -435,6 +435,7 @@ void SavedBattleGame::load(const YAML::YamlNodeReader& node, Mod *mod, SavedGame
 			strike.soundLaunch = strikeReader["soundLaunch"].readVal<int>(-1);
 			strike.soundIncoming = strikeReader["soundIncoming"].readVal<int>(-1);
 			strike.weapon = strikeReader["weapon"].readVal<std::string>(std::string("STR_HIGH_EXPLOSIVE"));
+			strike.hostile = strikeReader["hostile"].readVal<bool>(false);
 			_supportStrikes.push_back(strike);
 		}
 	}
@@ -463,6 +464,7 @@ void SavedBattleGame::load(const YAML::YamlNodeReader& node, Mod *mod, SavedGame
 		_supportCountry = b["country"].readVal<std::string>(std::string());
 		_supportFunding = b["funding"].readVal<int>(0);
 		_supportPact = b["pact"].readVal<bool>(false);
+		_alienSupportRemaining = b["alienRemaining"].readVal<int>(0);
 	}
 	_scriptValues.load(reader, _rule->getScriptGlobal());
 
@@ -677,7 +679,8 @@ void SavedBattleGame::save(YAML::YamlNodeWriter writer) const
 			s.write("turnsRemaining", strike.turnsRemaining);
 			s.write("soundLaunch", strike.soundLaunch);
 			s.write("soundIncoming", strike.soundIncoming);
-		s.write("weapon", strike.weapon);
+			s.write("weapon", strike.weapon);
+			s.write("hostile", strike.hostile);
 		});
 	// F9 spotter: serialize active spot areas.
 	writer.write("spotAreas", _spotAreas,
@@ -701,6 +704,7 @@ void SavedBattleGame::save(YAML::YamlNodeWriter writer) const
 		b.write("country", _supportCountry);
 		b.write("funding", _supportFunding);
 		b.write("pact", _supportPact);
+		b.write("alienRemaining", _alienSupportRemaining);
 	}
 	_scriptValues.save(writer, _rule->getScriptGlobal());
 }
@@ -1707,6 +1711,11 @@ void SavedBattleGame::endTurn()
 	if (_side == FACTION_PLAYER)
 		processSpotAreas();
 
+	// A6: hostile fire support — queue one enemy artillery mission at the start
+	// of each alien turn while rounds remain (alien-sympathizer battlegrounds).
+	if (_side == FACTION_HOSTILE)
+		queueAlienSupportStrike();
+
 	//fov check will be done by `BattlescapeGame::endTurn`
 
 	if (_side != FACTION_PLAYER)
@@ -1837,7 +1846,8 @@ void SavedBattleGame::processSupportStrikes()
 			std::string event = "{\"e\":\"strike_impact\",\"kind\":\"" + kindStr + "\",\"x\":" + std::to_string(impactPos.x)
 				+ ",\"y\":" + std::to_string(impactPos.y) + ",\"z\":" + std::to_string(impactPos.z)
 				+ ",\"turn\":" + std::to_string(getTurn())
-				+ ",\"weapon\":\"" + strike.weapon + "\"}";
+				+ ",\"weapon\":\"" + strike.weapon + "\""
+				+ ",\"hostile\":" + std::to_string(strike.hostile ? 1 : 0) + "}";
 			UiBridge::instance().battleEvent(event);
 		}
 
@@ -1849,6 +1859,79 @@ void SavedBattleGame::processSupportStrikes()
 		}
 		++i;
 	}
+}
+
+/**
+ * A6: hostile fire support. At the start of each alien turn, while the
+ * battlefield's alien-sympathizer budget has rounds left, call one enemy
+ * artillery mission onto a random player unit that at least one conscious
+ * hostile has clear LOS to. Outdoors only (depth 0), same rule as F9 spot.
+ * Uses the shared SupportStrike queue: bracket pattern and impact handling
+ * are identical to player artillery, only the target side is flipped.
+ */
+void SavedBattleGame::queueAlienSupportStrike()
+{
+	if (_alienSupportRemaining <= 0)
+		return;
+	const Mod::SupportBudget* sb = _rule->getSupportBudget();
+	if (!sb || sb->alienArtilleryShots <= 0)
+		return;
+	if (getDepth() != 0)
+		return; // underground: hostile artillery can't shoot through rock
+
+	std::vector<BattleUnit*> targets, spotters;
+	for (BattleUnit* u : _units)
+	{
+		if (u->isOut() || u->getPosition().z != 0)
+			continue;
+		if (u->getFaction() == FACTION_PLAYER)
+			targets.push_back(u);
+		else if (u->getFaction() == FACTION_HOSTILE)
+			spotters.push_back(u);
+	}
+	if (targets.empty() || spotters.empty())
+		return;
+
+	std::vector<BattleUnit*> visible;
+	for (BattleUnit* t : targets)
+	{
+		Tile* tt = getTile(t->getPosition());
+		if (!tt)
+			continue;
+		for (BattleUnit* s : spotters)
+		{
+			BattleAction la;
+			la.actor = s;
+			la.position = s->getPosition();
+			if (getTileEngine()->isTileInLOS(&la, tt, false))
+			{
+				visible.push_back(t);
+				break;
+			}
+		}
+	}
+	if (visible.empty())
+		return;
+
+	BattleUnit* pick = visible[RNG::generate(0, (int)visible.size() - 1)];
+	SupportStrike strike;
+	strike.kind = SupportStrike::ARTILLERY;
+	strike.target = pick->getPosition();
+	strike.turnsRemaining = sb->alienArtilleryEta > 0 ? sb->alienArtilleryEta : 3;
+	strike.weapon = sb->alienWeapon;
+	strike.soundLaunch = sb->alienSoundLaunch;
+	strike.soundIncoming = sb->alienSoundIncoming;
+	strike.hostile = true;
+	_supportStrikes.push_back(strike);
+	--_alienSupportRemaining;
+
+	UiBridge::instance().battleEvent(std::string("{\"e\":\"support_call\",\"kind\":\"artillery\",\"hostile\":1")
+		+ ",\"eta\":" + std::to_string(strike.turnsRemaining)
+		+ ",\"target\":{\"x\":" + std::to_string(strike.target.x)
+		+ ",\"y\":" + std::to_string(strike.target.y)
+		+ ",\"z\":" + std::to_string(strike.target.z) + "}"
+		+ ",\"weapon\":\"" + strike.weapon + "\""
+		+ ",\"alienRemaining\":" + std::to_string(_alienSupportRemaining) + "}");
 }
 
 /** 

@@ -1246,6 +1246,7 @@ void UiBridge::handle(Game* game, const std::string& line)
 			+ "\",\"funding\":" + std::to_string(save->getSupportFunding())
 			+ ",\"pact\":" + (save->getSupportPact() ? "true" : "false")
 			+ ",\"alienSympathizer\":" + (save->getSupportAlienSympathizer() ? "true" : "false")
+			+ ",\"alienRemaining\":" + std::to_string(save->getAlienSupportRemaining())
 			+ ",\"strikesQueued\":" + std::to_string((int)save->getSupportStrikes().size()) + "}\n";
 		return;
 	}
@@ -1264,7 +1265,8 @@ void UiBridge::handle(Game* game, const std::string& line)
 			_out += "{\"kind\":\"" + std::string(s.kind == SupportStrike::ARTILLERY ? "artillery" : "airstrike")
 				+ "\",\"x\":" + std::to_string(s.target.x) + ",\"y\":" + std::to_string(s.target.y)
 				+ ",\"z\":" + std::to_string(s.target.z) + ",\"turnsRemaining\":" + std::to_string(s.turnsRemaining)
-				+ ",\"weapon\":\"" + s.weapon + "\"}";
+				+ ",\"weapon\":\"" + s.weapon + "\""
+				+ ",\"hostile\":" + std::to_string(s.hostile ? 1 : 0) + "}";
 		}
 		_out += "]\n";
 		return;

@@ -2668,6 +2668,9 @@ void BattlescapeGenerator::applySupportBudget()
 	_save->setSupportAirRemaining(air);
 	_save->setSupportArtilleryRemaining(artillery);
 	_save->setSupportBudgetInfo(country ? country->getRules()->getType() : std::string(), funding, pact, alienSympathizer);
+	// A6: alien-sympathizer battleground -> the enemy gets artillery rounds too.
+	if (alienSympathizer)
+		_save->setAlienSupportRemaining(rules->alienArtilleryShots);
 }
 
 /**

@@ -170,6 +170,12 @@ public:
 		int artilleryShotsCap = 5;
 		bool requirePact = true;
 		int alienSympathizerMaxFunding = 100000;
+		// A6: hostile fire support in alien-sympathizer countries.
+		int alienArtilleryShots = 0;      // enemy artillery rounds per battle (0 = none)
+		int alienArtilleryEta = 3;        // countdown at queue time (3 = bracket pattern)
+		std::string alienWeapon = "STR_HIGH_EXPLOSIVE"; // enemy warhead item rule
+		int alienSoundLaunch = -1;        // BATTLE.CAT index (-1 = silent)
+		int alienSoundIncoming = -1;      // BATTLE.CAT index (-1 = silent)
 	};
 
 private:
