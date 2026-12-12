@@ -1924,39 +1924,65 @@ void BattlescapeGame::primaryAction(Position pos)
 			}
 			else
 			{
-				std::string error;
-				if (_currentAction.spendTU(&error))
+				const RuleItem* callRules = _currentAction.weapon->getRules();
+				SupportStrike::Kind kind = (callRules->getSupportCall() == 2)
+					? SupportStrike::AIRSTRIKE : SupportStrike::ARTILLERY;
+				// A5: per-mission budget; 0 remaining = refused (no TU spent). -1 = unlimited.
+				if (kind == SupportStrike::AIRSTRIKE && _save->getSupportAirRemaining() == 0)
 				{
-					SupportStrike strike;
-					strike.kind = (_currentAction.weapon->getRules()->getSupportCall() == 2)
-						? SupportStrike::AIRSTRIKE : SupportStrike::ARTILLERY;
-					strike.target = pos;
-					strike.turnsRemaining = (strike.kind == SupportStrike::ARTILLERY) ? 3 : 1;
-					const RuleItem* callRules = _currentAction.weapon->getRules();
-					strike.soundLaunch = callRules->getCallSoundLaunch();
-					strike.soundIncoming = callRules->getCallSoundIncoming();
-					_save->addSupportStrike(strike);
-					// A5c: launch sound at call time (impact sound comes from the shell explosion itself).
-					playSound(strike.soundLaunch);
-					// A5b: non-blocking on-screen confirmation; "%d" in the text = ETA in turns.
-					if (!callRules->getCallStrikeMessage().empty())
-					{
-						std::string msg = _parentState->getGame()->getLanguage()->getString(callRules->getCallStrikeMessage());
-						size_t pct = msg.find("%d");
-						if (pct != std::string::npos)
-							msg.replace(pct, 2, std::to_string(strike.turnsRemaining));
-						_parentState->warningLongRaw(msg);
-					}
-					UiBridge::instance().battleEvent(std::string("{\"e\":\"support_call\",\"kind\":\"")
-						+ (strike.kind == SupportStrike::ARTILLERY ? "artillery" : "airstrike")
-						+ "\",\"eta\":" + std::to_string(strike.turnsRemaining)
-						+ ",\"sndLaunch\":" + std::to_string(strike.soundLaunch)
-						+ ",\"sndIncoming\":" + std::to_string(strike.soundIncoming) + "}");
-					cancelCurrentAction();
+					_parentState->warning("STR_NO_AIRSTRIKE_SUPPORT");
+				}
+				else if (kind == SupportStrike::ARTILLERY && _save->getSupportArtilleryRemaining() == 0)
+				{
+					_parentState->warning("STR_NO_ARTILLERY_SUPPORT");
 				}
 				else
 				{
-					_parentState->warning(error);
+					std::string error;
+					if (_currentAction.spendTU(&error))
+					{
+						SupportStrike strike;
+						strike.kind = kind;
+						strike.target = pos;
+						strike.turnsRemaining = (strike.kind == SupportStrike::ARTILLERY) ? 3 : 1;
+						strike.soundLaunch = callRules->getCallSoundLaunch();
+						strike.soundIncoming = callRules->getCallSoundIncoming();
+						_save->addSupportStrike(strike);
+						// A5: consume one right; -1 (unlimited) stays untouched.
+						if (kind == SupportStrike::AIRSTRIKE)
+						{
+							if (_save->getSupportAirRemaining() > 0)
+								_save->setSupportAirRemaining(_save->getSupportAirRemaining() - 1);
+						}
+						else
+						{
+							if (_save->getSupportArtilleryRemaining() > 0)
+								_save->setSupportArtilleryRemaining(_save->getSupportArtilleryRemaining() - 1);
+						}
+						// A5c: launch sound at call time (impact sound comes from the shell explosion itself).
+						playSound(strike.soundLaunch);
+						// A5b: non-blocking on-screen confirmation; "%d" in the text = ETA in turns.
+						if (!callRules->getCallStrikeMessage().empty())
+						{
+							std::string msg = _parentState->getGame()->getLanguage()->getString(callRules->getCallStrikeMessage());
+							size_t pct = msg.find("%d");
+							if (pct != std::string::npos)
+								msg.replace(pct, 2, std::to_string(strike.turnsRemaining));
+							_parentState->warningLongRaw(msg);
+						}
+						UiBridge::instance().battleEvent(std::string("{\"e\":\"support_call\",\"kind\":\"")
+							+ (strike.kind == SupportStrike::ARTILLERY ? "artillery" : "airstrike")
+							+ "\",\"eta\":" + std::to_string(strike.turnsRemaining)
+							+ ",\"sndLaunch\":" + std::to_string(strike.soundLaunch)
+							+ ",\"sndIncoming\":" + std::to_string(strike.soundIncoming)
+							+ ",\"airRemaining\":" + std::to_string(_save->getSupportAirRemaining())
+							+ ",\"artilleryRemaining\":" + std::to_string(_save->getSupportArtilleryRemaining()) + "}");
+						cancelCurrentAction();
+					}
+					else
+					{
+						_parentState->warning(error);
+					}
 				}
 			}
 		}

@@ -162,6 +162,16 @@ public:
 		bool perUnit;
 	};
 
+	/// Per-mission fire-support budget (supportBudget ruleset section, A5).
+	struct SupportBudget
+	{
+		std::vector<std::string> interceptorCraftTypes;
+		int artilleryShotsPerFunding = 100000;
+		int artilleryShotsCap = 5;
+		bool requirePact = true;
+		int alienSympathizerMaxFunding = 100000;
+	};
+
 private:
 	Music *_muteMusic;
 	Sound *_muteSound;
@@ -223,6 +233,8 @@ private:
 	std::map<std::string, ExtraStrings *> _extraStrings;
 	std::vector<StatString*> _statStrings;
 	std::vector<BattleStartEquipment> _battleStartEquipment;
+	SupportBudget _supportBudget;
+	bool _hasSupportBudget = false;
 	std::vector<RuleDamageType*> _damageTypes;
 	std::map<std::string, RuleMusic *> _musicDefs;
 
@@ -1098,6 +1110,8 @@ public:
 	const std::vector<StatString *> &getStatStrings() const;
 	/// Item auto-placed on player soldiers at battle start (battleStartEquipment ruleset section).
 	const std::vector<BattleStartEquipment> &getBattleStartEquipment() const;
+	/// Per-mission fire-support budget (nullptr if no mod defines supportBudget; A5).
+	const SupportBudget *getSupportBudget() const;
 	/// Gets the research-requirements for Psi-Lab (it's a cache for psiStrengthEval)
 	const std::vector<const RuleResearch*> &getPsiRequirements() const;
 	/// Returns the sorted list of inventories.

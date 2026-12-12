@@ -37,6 +37,8 @@
 #include "../Savegame/Node.h"
 #include "../Savegame/Vehicle.h"
 #include "../Savegame/MissionSite.h"
+#include "../Savegame/Country.h"
+#include "../Mod/RuleCountry.h"
 #include "../Savegame/AlienBase.h"
 #include "../Savegame/EquipmentLayoutItem.h"
 #include "../Engine/Game.h"
@@ -942,6 +944,7 @@ void BattlescapeGenerator::run()
 	if (!isPreview)
 	{
 		applyBattleStartEquipment();
+		applySupportBudget();
 	}
 
 	if (!isPreview && _generateFuel)
@@ -2594,6 +2597,77 @@ void BattlescapeGenerator::applyBattleStartEquipment()
 			}
 		}
 	}
+}
+
+/**
+ * A5: compute the per-mission fire-support budget from the mod's supportBudget section.
+ * Air rights = number of interceptor-type crafts across all bases (each airstrike
+ * occupies one for this mission). Artillery rights = host country's support:
+ * pact-gated (optional) and funding-scaled shot count, capped. Also derives the
+ * alien-sympathizer flag (no pact + alien activity above X-COM + low funding)
+ * for future use (A6). No supportBudget section in any mod = unlimited (-1).
+ */
+void BattlescapeGenerator::applySupportBudget()
+{
+	Mod *mod = _game->getMod();
+	const Mod::SupportBudget* rules = mod->getSupportBudget();
+	if (!rules)
+		return;
+
+	SavedGame* ss = _game->getSavedGame();
+
+	// Air: count interceptor crafts parked in bases (in-flight ones are not available to re-task).
+	int air = 0;
+	for (Base* base : *ss->getBases())
+	{
+		for (Craft* craft : *base->getCrafts())
+		{
+			for (const std::string& type : rules->interceptorCraftTypes)
+			{
+				if (craft->getRules()->getType() == type)
+				{
+					++air;
+					break;
+				}
+			}
+		}
+	}
+
+	// Host country of the battle: mission site first, deployed craft as fallback.
+	Country* country = 0;
+	if (_mission)
+		country = ss->locateCountry(*_mission);
+	else if (_craft)
+		country = ss->locateCountry(*_craft);
+
+	bool pact = country && country->getPact();
+	int funding = 0;
+	if (country && !country->getFunding().empty())
+		funding = country->getFunding().back();
+	int artillery = 0;
+	if (country && (!rules->requirePact || pact) && rules->artilleryShotsPerFunding > 0)
+	{
+		artillery = funding / rules->artilleryShotsPerFunding;
+		if (artillery > rules->artilleryShotsCap)
+			artillery = rules->artilleryShotsCap;
+		if (artillery < 0)
+			artillery = 0;
+	}
+
+	bool alienSympathizer = false;
+	if (country && !pact && funding < rules->alienSympathizerMaxFunding)
+	{
+		int xcom = 0, alien = 0;
+		for (int v : country->getActivityXcom())
+			xcom += v;
+		for (int v : country->getActivityAlien())
+			alien += v;
+		alienSympathizer = alien > xcom;
+	}
+
+	_save->setSupportAirRemaining(air);
+	_save->setSupportArtilleryRemaining(artillery);
+	_save->setSupportBudgetInfo(country ? country->getRules()->getType() : std::string(), funding, pact, alienSympathizer);
 }
 
 /**

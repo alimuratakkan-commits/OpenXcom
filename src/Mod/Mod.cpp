@@ -3530,6 +3530,26 @@ void Mod::loadFile(const FileMap::FileRecord &filerec, ModScript &parsers)
 		_battleStartEquipment.push_back(bse);
 	}
 
+	// A5: per-mission fire-support budget; later definitions replace earlier ones (single active config).
+	for (const auto& ruleReader : iterateRulesSpecific("supportBudget"))
+	{
+		_supportBudget = SupportBudget();
+		if (ruleReader["interceptorCraftTypes"])
+		{
+			for (const auto& craftName : ruleReader["interceptorCraftTypes"].children())
+				_supportBudget.interceptorCraftTypes.push_back(craftName.readVal<std::string>());
+		}
+		if (ruleReader["artilleryShotsPerFunding"])
+			_supportBudget.artilleryShotsPerFunding = ruleReader["artilleryShotsPerFunding"].readVal<int>();
+		if (ruleReader["artilleryShotsCap"])
+			_supportBudget.artilleryShotsCap = ruleReader["artilleryShotsCap"].readVal<int>();
+		if (ruleReader["requirePact"])
+			_supportBudget.requirePact = ruleReader["requirePact"].readVal<bool>();
+		if (ruleReader["alienSympathizerMaxFunding"])
+			_supportBudget.alienSympathizerMaxFunding = ruleReader["alienSympathizerMaxFunding"].readVal<int>();
+		_hasSupportBudget = true;
+	}
+
 	for (const auto& ruleReader : iterateRulesSpecific("interfaces"))
 	{
 		RuleInterface *rule = loadRule(ruleReader, &_interfaces);
@@ -4930,6 +4950,11 @@ const std::vector<StatString *> &Mod::getStatStrings() const
 const std::vector<Mod::BattleStartEquipment> &Mod::getBattleStartEquipment() const
 {
 	return _battleStartEquipment;
+}
+
+const Mod::SupportBudget *Mod::getSupportBudget() const
+{
+	return _hasSupportBudget ? &_supportBudget : nullptr;
 }
 
 /**

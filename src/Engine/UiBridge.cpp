@@ -1220,6 +1220,21 @@ void UiBridge::handle(Game* game, const std::string& line)
 		return;
 	}
 
+	if (line == "budget")
+	{
+		// A5: per-mission fire-support budget (air/artillery rights; -1 = unlimited).
+		SavedBattleGame* save = game->getSavedGame() ? game->getSavedGame()->getSavedBattle() : nullptr;
+		if (!save) { _out += "not in battlescape\n"; return; }
+		_out += "{\"airRemaining\":" + std::to_string(save->getSupportAirRemaining())
+			+ ",\"artilleryRemaining\":" + std::to_string(save->getSupportArtilleryRemaining())
+			+ ",\"country\":\"" + save->getSupportCountry()
+			+ "\",\"funding\":" + std::to_string(save->getSupportFunding())
+			+ ",\"pact\":" + (save->getSupportPact() ? "true" : "false")
+			+ ",\"alienSympathizer\":" + (save->getSupportAlienSympathizer() ? "true" : "false")
+			+ ",\"strikesQueued\":" + std::to_string((int)save->getSupportStrikes().size()) + "}\n";
+		return;
+	}
+
 	if (line.compare(0, 7, "strikes") == 0)
 	{
 		// A2 Fire Support: dump the pending support strike queue.

@@ -150,6 +150,14 @@ private:
 	// A2 Fire Support: queue of pending support strikes.
 	std::vector<SupportStrike> _supportStrikes;
 
+	// A5: per-mission fire-support budget (set at battle generation; -1 = unlimited / no supportBudget section).
+	int _supportAirRemaining = -1;
+	int _supportArtilleryRemaining = -1;
+	bool _supportAlienSympathizer = false;
+	std::string _supportCountry;
+	int _supportFunding = 0;
+	bool _supportPact = false;
+
 	/// Selects a soldier.
 	BattleUnit *selectPlayerUnit(int dir, bool checkReselect = false, bool setReselect = false, bool checkInventory = false);
 	/// Run newTurnUnit and newTurnItem scripts
@@ -696,6 +704,23 @@ public:
 	void addSupportStrike(const SupportStrike& strike);
 	/// Process support strikes countdown and trigger impacts (called at turn transition).
 	void processSupportStrikes();
+
+	// A5: per-mission fire-support budget access (-1 = unlimited).
+	int getSupportAirRemaining() const { return _supportAirRemaining; }
+	int getSupportArtilleryRemaining() const { return _supportArtilleryRemaining; }
+	void setSupportAirRemaining(int value) { _supportAirRemaining = value; }
+	void setSupportArtilleryRemaining(int value) { _supportArtilleryRemaining = value; }
+	bool getSupportAlienSympathizer() const { return _supportAlienSympathizer; }
+	const std::string& getSupportCountry() const { return _supportCountry; }
+	int getSupportFunding() const { return _supportFunding; }
+	bool getSupportPact() const { return _supportPact; }
+	void setSupportBudgetInfo(const std::string& country, int funding, bool pact, bool alienSympathizer)
+	{
+		_supportCountry = country;
+		_supportFunding = funding;
+		_supportPact = pact;
+		_supportAlienSympathizer = alienSympathizer;
+	}
 
 };
 

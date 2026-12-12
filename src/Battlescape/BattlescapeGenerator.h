@@ -117,6 +117,7 @@ private:
 	/// Hide the "weapon pile".
 	void sendItemsToLimbo();
 	void applyBattleStartEquipment();
+	void applySupportBudget();
 	/// Fills power sources with an alien fuel object.
 	void fuelPowerSources();
 	/// Possibly explodes ufo power sources.

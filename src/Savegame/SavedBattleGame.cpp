@@ -437,6 +437,17 @@ void SavedBattleGame::load(const YAML::YamlNodeReader& node, Mod *mod, SavedGame
 			_supportStrikes.push_back(strike);
 		}
 	}
+	// A5: deserialize per-mission fire-support budget.
+	if (reader["supportBudget"])
+	{
+		const YAML::YamlNodeReader& b = reader["supportBudget"];
+		_supportAirRemaining = b["airRemaining"].readVal<int>(-1);
+		_supportArtilleryRemaining = b["artilleryRemaining"].readVal<int>(-1);
+		_supportAlienSympathizer = b["alienSympathizer"].readVal<bool>(false);
+		_supportCountry = b["country"].readVal<std::string>(std::string());
+		_supportFunding = b["funding"].readVal<int>(0);
+		_supportPact = b["pact"].readVal<bool>(false);
+	}
 	_scriptValues.load(reader, _rule->getScriptGlobal());
 
 	// Sanity checks
@@ -651,6 +662,17 @@ void SavedBattleGame::save(YAML::YamlNodeWriter writer) const
 			s.write("soundLaunch", strike.soundLaunch);
 			s.write("soundIncoming", strike.soundIncoming);
 		});
+	// A5: serialize per-mission fire-support budget (named map, same pattern as "baseItems").
+	{
+		YAML::YamlNodeWriter b = writer["supportBudget"];
+		b.setAsMap();
+		b.write("airRemaining", _supportAirRemaining);
+		b.write("artilleryRemaining", _supportArtilleryRemaining);
+		b.write("alienSympathizer", _supportAlienSympathizer);
+		b.write("country", _supportCountry);
+		b.write("funding", _supportFunding);
+		b.write("pact", _supportPact);
+	}
 	_scriptValues.save(writer, _rule->getScriptGlobal());
 }
 
