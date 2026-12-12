@@ -3,6 +3,7 @@
  */
 #include "UiBridge.h"
 #include "Game.h"
+#include "../Mod/ArticleDefinition.h"
 #include "State.h"
 #include "Options.h"
 #include "Surface.h"
@@ -1443,6 +1444,31 @@ void UiBridge::handle(Game* game, const std::string& line)
 		SDL_Color* pal = game->getStates().back()->getPalette();
 		game->pushState(new SaveGameState(origin, SAVE_QUICK, pal));
 		_out += "ok quicksave queued\n";
+		return;
+	}
+
+	// ufopaedia <substr>: kayitli ufopaedia makalelerini substring filtresiyle
+	// doker (mod makalelerinin kayit + bolum + metin teyidi icin).
+	if (line.compare(0, 9, "ufopaedia") == 0)
+	{
+		std::string filt = line.size() > 9 ? line.substr(9) : "";
+		while (!filt.empty() && filt[0] == ' ') filt.erase(0, 1);
+		const std::vector<std::string>& ids = game->getMod()->getUfopaediaList();
+		int shown = 0;
+		for (size_t i = 0; i < ids.size(); ++i)
+		{
+			if (!filt.empty() && ids[i].find(filt) == std::string::npos)
+				continue;
+			ArticleDefinition* a = game->getMod()->getUfopaediaArticle(ids[i]);
+			if (!a) continue;
+			_out += ids[i] + " | section=" + a->section
+				+ " | pages=" + std::to_string(a->getNumberOfPages())
+				+ " | text0=" + a->getTextForPage(0);
+			std::string resolved = game->getLanguage()->getString(a->getTextForPage(0));
+			_out += " | resolved0=\"" + resolved.substr(0, 60) + "\"\n";
+			++shown;
+		}
+		_out += "count=" + std::to_string(shown) + "\n";
 		return;
 	}
 
