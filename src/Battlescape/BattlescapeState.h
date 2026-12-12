@@ -71,6 +71,10 @@ private:
 	WarningMessage *_warning;
 	Text *_txtName;
 	NumberText *_numTimeUnits, *_numEnergy, *_numHealth, *_numMorale, *_numLayers;
+	// A5b2: fire-support budget HUD counters
+	NumberText *_numAirSupport, *_numArtillerySupport;
+	Surface *_sprIconAir, *_sprIconArt;
+	bool _supportBudgetMessageShown;
 	std::vector<NumberText*> _numAmmoLeft, _numAmmoRight;
 	std::vector<NumberText*> _numMedikitLeft, _numMedikitRight;
 	NumberText *_numTwoHandedIndicatorLeft, *_numTwoHandedIndicatorRight;
@@ -110,7 +114,11 @@ private:
 	void blinkHealthBar();
 	/// Shows the unit kneel state.
 	void toggleKneelButton(BattleUnit* unit);
+	// A5b2: fire-support budget HUD
+	void initSupportBudgetHUD();
+	void showSupportBudgetMessage();
 public:
+	void updateSupportBudgetHUD();
 	/// Access to the tactical map surface (used by UiBridge).
 	Map *getMap() { return _map; }
 	/// Selects the next soldier.

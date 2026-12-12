@@ -38,6 +38,8 @@
 #include "NoExperienceState.h"
 #include "ExperienceOverviewState.h"
 #include "TurnDiaryState.h"
+#include "../Mod/RuleCountry.h" // A5b2: country name in support budget message
+#include "../Engine/UiBridge.h" // A5b2: bridge event for support budget message
 #include "DebriefingState.h"
 #include "MiniMapState.h"
 #include "BattlescapeGenerator.h"
@@ -141,6 +143,13 @@ BattlescapeState::BattlescapeState() :
 
 	_numLayers = new NumberText(3, 5, x + 232, y + 6);
 	_rank = new Surface(26, 23, x + 107, y + 33);
+
+	// A5b2: fire-support budget counters (always created; hidden when budget is 0/unlimited)
+	_numAirSupport = new NumberText(15, 5, x + 258, y + 19);
+	_numArtillerySupport = new NumberText(15, 5, x + 258, y + 33);
+	_sprIconAir = new Surface(16, 16, x + 242, y + 18);
+	_sprIconArt = new Surface(16, 16, x + 242, y + 32);
+	_supportBudgetMessageShown = false;
 
 	// Create buttons
 	_btnUnitUp = new BattlescapeButton(32, 16, x + 48, y);
@@ -328,6 +337,13 @@ BattlescapeState::BattlescapeState() :
 	add(_btnHelp, "buttonHelp", "battlescape", _icons);
 	add(_btnEndTurn, "buttonEndTurn", "battlescape", _icons);
 	add(_btnAbort, "buttonAbort", "battlescape", _icons);
+	// A5b2: fire-support budget counters (interface ids let mods reposition/recolor)
+	_numAirSupport->setColor(Palette::blockOffset(15));
+	_numArtillerySupport->setColor(Palette::blockOffset(15));
+	add(_sprIconAir, "iconAirSupport", "battlescape", _icons);
+	add(_sprIconArt, "iconArtillerySupport", "battlescape", _icons);
+	add(_numAirSupport, "numAirSupport", "battlescape", _icons);
+	add(_numArtillerySupport, "numArtillerySupport", "battlescape", _icons);
 	add(_btnStats, "buttonStats", "battlescape", _icons);
 	add(_txtName, "textName", "battlescape", _icons);
 	// need to do this here, because of TFTD
@@ -388,6 +404,9 @@ BattlescapeState::BattlescapeState() :
 	_game->getMod()->getSurfaceSet("SPICONS.DAT")->getFrame(1)->blitNShade(_btnSpecial, 0, 0); // use psi button for default
 	add(_btnSkills);
 	_game->getMod()->getSurfaceSet("SPICONS.DAT")->getFrame(1)->blitNShade(_btnSkills, 0, 0); // use psi button for default
+
+	// A5b2: blit fire-support HUD icons and set initial counter visibility
+	initSupportBudgetHUD();
 
 	add(_btnCtrl);
 	add(_btnAlt);
@@ -819,6 +838,9 @@ void BattlescapeState::init()
 				_game->getMod()->playMusic(_save->getMusic());
 			}
 		}
+
+		// A5b2: one-time battle-start message for fire-support budget
+		showSupportBudgetMessage();
 
 		if (!playableUnitSelected())
 		{
@@ -4121,6 +4143,131 @@ void BattlescapeState::autosave(int currentTurn)
 bool BattlescapeState::isBusy() const
 {
 	return (_map->getCursorType() == CT_NONE || _battleGame->isBusy());
+}
+
+/**
+ * A5b2: Blit mod-provided icons into the HUD widget surfaces and set initial visibility.
+ * Widgets themselves are created in the constructor (always present, hidden when unused).
+ */
+void BattlescapeState::initSupportBudgetHUD()
+{
+	// Mod-provided 16x16 icons (extraSprites: SUPPORT_HUD_ICONS); absent = numbers only.
+	SurfaceSet* sprites = _game->getMod()->getSurfaceSet("SUPPORT_HUD_ICONS", false);
+	if (sprites)
+	{
+		Surface* plane = sprites->getFrame(0);
+		Surface* shell = sprites->getFrame(1);
+		if (plane) plane->blitNShade(_sprIconAir, 0, 0);
+		if (shell) shell->blitNShade(_sprIconArt, 0, 0);
+		// A5b2: bridge event confirming icon wiring (deterministic UI check).
+		UiBridge::instance().battleEvent(std::string("{\"e\":\"support_hud\",\"plane\":") + (plane ? "true" : "false") + ",\"shell\":" + (shell ? "true" : "false") + "}");
+	}
+	else
+	{
+		UiBridge::instance().battleEvent("{\"e\":\"support_hud\",\"plane\":false,\"shell\":false}");
+	}
+	updateSupportBudgetHUD();
+}
+
+/**
+ * A5b2: Show one-time battle-start message for fire-support budget.
+ * Uses extraStrings templates: STR_SUPPORT_BUDGET_INFO (air, artillery) or STR_NO_ARTILLERY_LOW_FUNDING (country).
+ */
+void BattlescapeState::showSupportBudgetMessage()
+{
+	if (_supportBudgetMessageShown)
+		return;
+
+	int air = _save->getSupportAirRemaining();
+	int artillery = _save->getSupportArtilleryRemaining();
+	bool hasAirBudget = (air >= 0);
+	bool hasArtilleryBudget = (artillery >= 0);
+
+	if (!hasAirBudget && !hasArtilleryBudget)
+		return; // No budget tracking (unlimited)
+
+	Language* lang = _game->getLanguage();
+	std::string msg;
+
+	if (hasArtilleryBudget && artillery == 0 && _save->getSupportCountry().empty())
+	{
+		// No host country derived for this battlefield (e.g. skirmish).
+		msg = lang->getString("STR_NO_ARTILLERY_NO_HOST");
+	}
+	else if (hasArtilleryBudget && artillery == 0)
+	{
+		// Low funding variant: "No artillery: low funding in <country>"
+		// Note: _supportCountry already holds the RuleCountry type (e.g. STR_FRANCE).
+		std::string country = _save->getSupportCountry();
+		std::string countryName = country;
+		if (!country.empty())
+		{
+			const RuleCountry* rule = _game->getMod()->getCountry(country, false);
+			if (rule)
+			{
+				countryName = lang->getString(rule->getType());
+			}
+		}
+		std::string tmpl = lang->getString("STR_NO_ARTILLERY_LOW_FUNDING");
+		size_t pct = tmpl.find("%s");
+		if (pct != std::string::npos)
+		{
+			msg = tmpl;
+			msg.replace(pct, 2, countryName);
+		}
+		else
+		{
+			msg = tmpl + " " + countryName;
+		}
+	}
+	else
+	{
+		// Normal: "Support: Nx airstrike, Mx artillery"
+		std::string tmpl = lang->getString("STR_SUPPORT_BUDGET_INFO");
+		size_t pct1 = tmpl.find("%d");
+		if (pct1 != std::string::npos)
+		{
+			msg = tmpl;
+			msg.replace(pct1, 2, std::to_string(hasAirBudget ? air : 0));
+			size_t pct2 = msg.find("%d");
+			if (pct2 != std::string::npos)
+			{
+				msg.replace(pct2, 2, std::to_string(hasArtilleryBudget ? artillery : 0));
+			}
+		}
+		else
+		{
+			msg = "Support: " + std::to_string(hasAirBudget ? air : 0) + "x airstrike, " + std::to_string(hasArtilleryBudget ? artillery : 0) + "x artillery";
+		}
+	}
+
+	if (!msg.empty())
+	{
+		warningLongRaw(msg);
+		// A5b2: bridge event so the message text can be verified deterministically.
+		UiBridge::instance().battleEvent(std::string("{\"e\":\"support_budget_msg\",\"text\":\"") + msg + "\"}");
+	}
+
+	_supportBudgetMessageShown = true;
+}
+
+/**
+ * A5b2: Update fire-support budget HUD counters from SavedBattleGame.
+ * A column (icon + number) is hidden when its budget is 0 or unlimited (-1).
+ */
+void BattlescapeState::updateSupportBudgetHUD()
+{
+	int air = _save->getSupportAirRemaining();
+	int artillery = _save->getSupportArtilleryRemaining();
+	bool showAir = (air > 0);
+	bool showArtillery = (artillery > 0);
+
+	_numAirSupport->setValue(air > 0 ? air : 0);
+	_numAirSupport->setVisible(showAir);
+	_sprIconAir->setVisible(showAir);
+	_numArtillerySupport->setValue(artillery > 0 ? artillery : 0);
+	_numArtillerySupport->setVisible(showArtillery);
+	_sprIconArt->setVisible(showArtillery);
 }
 
 }

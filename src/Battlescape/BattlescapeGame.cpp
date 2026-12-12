@@ -1962,14 +1962,33 @@ void BattlescapeGame::primaryAction(Position pos)
 						// A5c: launch sound at call time (impact sound comes from the shell explosion itself).
 						playSound(strike.soundLaunch);
 						// A5b: non-blocking on-screen confirmation; "%d" in the text = ETA in turns.
+						// A5b2: append remaining counters to the message.
 						if (!callRules->getCallStrikeMessage().empty())
 						{
 							std::string msg = _parentState->getGame()->getLanguage()->getString(callRules->getCallStrikeMessage());
 							size_t pct = msg.find("%d");
 							if (pct != std::string::npos)
 								msg.replace(pct, 2, std::to_string(strike.turnsRemaining));
+							// A5b2: append remaining counters
+							int airRem = _save->getSupportAirRemaining();
+							int artRem = _save->getSupportArtilleryRemaining();
+							if (airRem >= 0 || artRem >= 0)
+							{
+								msg += " [";
+								if (airRem >= 0)
+									msg += "Air: " + std::to_string(airRem);
+								if (airRem >= 0 && artRem >= 0)
+									msg += ", ";
+								if (artRem >= 0)
+									msg += "Art: " + std::to_string(artRem);
+								msg += "]";
+							}
 							_parentState->warningLongRaw(msg);
+							// A5b2: bridge event carrying the exact on-screen message text.
+							UiBridge::instance().battleEvent(std::string("{\"e\":\"support_call_msg\",\"text\":\"") + msg + "\"}");
 						}
+						// A5b2: update HUD counters
+						_parentState->updateSupportBudgetHUD();
 						UiBridge::instance().battleEvent(std::string("{\"e\":\"support_call\",\"kind\":\"")
 							+ (strike.kind == SupportStrike::ARTILLERY ? "artillery" : "airstrike")
 							+ "\",\"eta\":" + std::to_string(strike.turnsRemaining)
