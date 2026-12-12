@@ -1882,7 +1882,9 @@ void SavedBattleGame::queueAlienSupportStrike()
 	std::vector<BattleUnit*> targets, spotters;
 	for (BattleUnit* u : _units)
 	{
-		if (u->isOut() || u->getPosition().z != 0)
+		// z-level within an outdoor map is fine (units on base structures are z>0);
+		// the underground gate is getDepth() above.
+		if (u->isOut())
 			continue;
 		if (u->getFaction() == FACTION_PLAYER)
 			targets.push_back(u);
@@ -1900,10 +1902,8 @@ void SavedBattleGame::queueAlienSupportStrike()
 			continue;
 		for (BattleUnit* s : spotters)
 		{
-			BattleAction la;
-			la.actor = s;
-			la.position = s->getPosition();
-			if (getTileEngine()->isTileInLOS(&la, tt, false))
+			// pure sight check (LOS + view distance + darkness/smoke), no fake action
+			if (getTileEngine()->visible(s, tt))
 			{
 				visible.push_back(t);
 				break;
