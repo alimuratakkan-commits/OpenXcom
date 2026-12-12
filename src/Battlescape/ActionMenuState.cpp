@@ -196,6 +196,14 @@ ActionMenuState::ActionMenuState(BattleAction *action, int x, int y) : _action(a
 			addItem(BA_CALL_STRIKE, weapon->getCallStrikeActionName().empty() ? "STR_CALL_STRIKE" : weapon->getCallStrikeActionName(), &id, Options::keyBattleActionItem1);
 		}
 	}
+	else if (weapon->getBattleType() == BT_SPOT)
+	{
+		// F9 spotter: single targeting action, TU cost from the item's "spotAction" block.
+		if (weapon->getSpotAction().tuUse > 0)
+		{
+			addItem(BA_SPOT, "STR_SPOT", &id, Options::keyBattleActionItem1);
+		}
+	}
 
 }
 

@@ -1673,7 +1673,11 @@ bool TileEngine::calculateFOV(BattleUnit *unit, bool doTileRecalc, bool doUnitRe
 {
 	//Force a full FOV recheck for this unit.
 	if (doTileRecalc) calculateTilesInFOV(unit);
-	return doUnitRecalc ? calculateUnitsInFOV(unit) : false;
+	bool result = doUnitRecalc ? calculateUnitsInFOV(unit) : false;
+	// F9 spotter: re-apply the spot mask after every FOV recalc so it
+	// survives movement, explosions and turn transitions.
+	applySpotMask();
+	return result;
 }
 
 /**
@@ -2482,6 +2486,8 @@ void TileEngine::calculateFOV(Position position, int eventRadius, const bool upd
 			calculateUnitsInFOV(bu, position, eventRadius);
 		}
 	}
+	// F9 spotter: event-driven FOV recalc must not wipe the spot mask either.
+	applySpotMask();
 }
 
 /**
@@ -5769,6 +5775,47 @@ void TileEngine::recalculateFOV()
 		if (bu->getTile() != 0)
 		{
 			calculateFOV(bu);
+		}
+	}
+	applySpotMask();
+}
+
+/**
+ * F9 spotter: force visibility of tiles and units inside active spot areas.
+ * Tiles get their visible bits set for all parts and their occupied parts
+ * marked discovered (permanent terrain reveal). Units inside get visible=true.
+ * This only affects player perception: no unit's visibleUnits list is touched,
+ * so alien AI decisions are unchanged.
+ */
+void TileEngine::applySpotMask()
+{
+	if (_save->getSpotAreas().empty())
+		return;
+	const int visBits = (1 << O_FLOOR) | (1 << O_WESTWALL) | (1 << O_NORTHWALL) | (1 << O_OBJECT);
+	for (const SpotArea& area : _save->getSpotAreas())
+	{
+		for (int dx = -area.radius; dx <= area.radius; ++dx)
+		{
+			for (int dy = -area.radius; dy <= area.radius; ++dy)
+			{
+				Tile *t = _save->getTile(Position(area.center.x + dx, area.center.y + dy, area.center.z));
+				if (!t)
+					continue;
+				t->setVisible(t->getVisible() | visBits);
+				for (int p = 0; p < O_MAX; ++p)
+				{
+					if (t->getMapData((TilePart)p))
+						t->setDiscovered(true, (TilePart)p);
+				}
+			}
+		}
+		for (BattleUnit *bu : *_save->getUnits())
+		{
+			Position pos = bu->getPosition();
+			if (pos.z != area.center.z)
+				continue;
+			if (std::abs(pos.x - area.center.x) <= area.radius && std::abs(pos.y - area.center.y) <= area.radius)
+				bu->setVisible(true);
 		}
 	}
 }

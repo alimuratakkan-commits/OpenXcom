@@ -31,7 +31,7 @@
 namespace OpenXcom
 {
 
-enum BattleType { BT_NONE, BT_FIREARM, BT_AMMO, BT_MELEE, BT_GRENADE, BT_PROXIMITYGRENADE, BT_MEDIKIT, BT_SCANNER, BT_MINDPROBE, BT_PSIAMP, BT_FLARE, BT_CORPSE, BT_CALLSTRIKE };
+enum BattleType { BT_NONE, BT_FIREARM, BT_AMMO, BT_MELEE, BT_GRENADE, BT_PROXIMITYGRENADE, BT_MEDIKIT, BT_SCANNER, BT_MINDPROBE, BT_PSIAMP, BT_FLARE, BT_CORPSE, BT_CALLSTRIKE, BT_SPOT };
 enum BattleFuseType { BFT_NONE = -3, BFT_INSTANT = -2, BFT_SET = -1, BFT_FIX_MIN = 0, BFT_FIX_MAX = 64 };
 enum BattleMediKitType { BMT_NORMAL = 0, BMT_HEAL = 1, BMT_STIMULANT = 2, BMT_PAINKILLER = 3 };
 enum BattleMediKitAction { BMA_HEAL = 1, BMA_STIMULANT = 2, BMA_PAINKILLER = 4 };
@@ -85,12 +85,22 @@ enum BattleActionType : Uint8
 	BA_SELF_DESTRUCT = 19,
 
 	BA_CALL_STRIKE = 20,
+
+	BA_SPOT = 21,
 };
 
 enum class BattleActionOrigin { CENTRE = 0, LEFT, RIGHT }; // Used for off-centre shooting.
 
 struct BattleActionCost;
 class BattleItem;
+
+// F9 spotter: parameters of the BA_SPOT action granted by BT_SPOT items.
+struct SpotAction
+{
+	int tuUse = 0;      // TU cost; 0 = item has no spot action
+	int radius = 0;     // Chebyshev radius around the target tile (0 = disabled)
+	int duration = 1;   // turns the spot mask stays active (ticks at player-turn start)
+};
 class SavedGame;
 class Base;
 class RuleSkill;
@@ -476,6 +486,7 @@ private:
 	bool _convertToCivilian;
 	bool _LOSRequired, _underwaterOnly, _landOnly, _psiReqiured, _manaRequired;
 	int _supportCall = 0; // BT_CALLSTRIKE items: 0 = none, 1 = artillery, 2 = airstrike
+	SpotAction _spotAction; // F9: BT_SPOT items (tuUse 0 = no spot action)
 	std::string _callStrikeActionName; // BT_CALLSTRIKE action menu entry name
 	std::string _callStrikeMessage; // A5b: on-screen confirm text key; "%d" replaced with ETA in turns
 	int _callSoundLaunch = -1; // A5c: sound played when the strike call is committed (Mod::NO_SOUND = -1)
@@ -1016,6 +1027,7 @@ public:
 	bool isLOSRequired() const;
 	/// Fire support call type for BT_CALLSTRIKE items (0 = none, 1 = artillery, 2 = airstrike).
 	int getSupportCall() const { return _supportCall; }
+	const SpotAction& getSpotAction() const { return _spotAction; }
 	const std::string& getCallStrikeMessage() const { return _callStrikeMessage; }
 	int getCallSoundLaunch() const { return _callSoundLaunch; }
 	int getCallSoundIncoming() const { return _callSoundIncoming; }

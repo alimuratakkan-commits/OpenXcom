@@ -653,6 +653,16 @@ void RuleItem::load(const YAML::YamlNodeReader& node, Mod *mod, const ModScript&
 			else _supportCall = 0;
 		}
 	}
+	// F9 spotter: spotAction block for BT_SPOT items (tuUse 0 = no spot action).
+	if (reader["spotAction"])
+	{
+		const YAML::YamlNodeReader& sa = reader["spotAction"];
+		_spotAction.tuUse = sa["tuUse"].readVal<int>(0);
+		_spotAction.radius = sa["radius"].readVal<int>(0);
+		_spotAction.duration = sa["duration"].readVal<int>(1);
+		if (_spotAction.radius < 0) _spotAction.radius = 0;
+		if (_spotAction.duration < 1) _spotAction.duration = 1;
+	}
 	reader.tryRead("callStrikeAction", _callStrikeActionName);
 	// A5b: on-screen confirmation text shown when the strike is queued ("%d" = ETA in turns).
 	reader.tryRead("callStrikeMessage", _callStrikeMessage);

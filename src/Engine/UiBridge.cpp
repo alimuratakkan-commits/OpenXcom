@@ -435,7 +435,7 @@ void UiBridge::handle(Game* game, const std::string& line)
 	if (line.compare(0, 3, "map") == 0)
 	{
 		BattlescapeState* bs = topBattle(game);
-		SavedBattleGame* battle = game->getSavedGame()->getSavedBattle();
+		SavedBattleGame* battle = game->getSavedGame() ? game->getSavedGame()->getSavedBattle() : nullptr;
 		if (!bs || !battle)
 		{
 			_out += "not in battlescape\n";
@@ -534,7 +534,7 @@ void UiBridge::handle(Game* game, const std::string& line)
 			return;
 		}
 		BattlescapeState* bs = topBattle(game);
-		SavedBattleGame* battle = game->getSavedGame()->getSavedBattle();
+		SavedBattleGame* battle = game->getSavedGame() ? game->getSavedGame()->getSavedBattle() : nullptr;
 		if (!bs || !battle)
 		{
 			_out += "not in battlescape\n";
@@ -591,7 +591,7 @@ void UiBridge::handle(Game* game, const std::string& line)
 	{
 		static const char* statusNames[] = { "STANDING", "WALKING", "FLYING", "TURNING", "AIMING", "COLLAPSING", "DEAD", "UNCONSCIOUS", "PANICKING", "BERSERK", "IGNORE" };
 		static const char* factionNames[] = { "PLAYER", "HOSTILE", "NEUTRAL" };
-		SavedBattleGame* battle = game->getSavedGame()->getSavedBattle();
+		SavedBattleGame* battle = game->getSavedGame() ? game->getSavedGame()->getSavedBattle() : nullptr;
 		if (!battle)
 		{
 			_out += "{\"units\":[]}\n";
@@ -1027,7 +1027,8 @@ void UiBridge::handle(Game* game, const std::string& line)
 		else if (!std::strcmp(mode, "melee")) t = BA_HIT;
 		else if (!std::strcmp(mode, "launch")) t = BA_LAUNCH;
 		else if (!std::strcmp(mode, "strike")) t = BA_CALL_STRIKE;
-		else { _out += "err: modes: snap aim auto throw melee launch strike [left|right]\n"; return; }
+		else if (!std::strcmp(mode, "spot")) t = BA_SPOT;
+		else { _out += "err: modes: snap aim auto throw melee launch strike spot [left|right]\n"; return; }
 		BattlescapeGame* bg = topBattleGame(game);
 		if (!bg) { _out += "not in battlescape\n"; return; }
 		if (bg->isBusy()) { _out += "err: busy\n"; return; }
@@ -1039,6 +1040,12 @@ void UiBridge::handle(Game* game, const std::string& line)
 		if ((t == BA_CALL_STRIKE) != (w->getRules()->getBattleType() == BT_CALLSTRIKE))
 		{
 			_out += "err: strike mode requires a call-strike item in hand\n";
+			return;
+		}
+		// F9: BA_SPOT only valid with BT_SPOT items, and vice versa.
+		if ((t == BA_SPOT) != (w->getRules()->getBattleType() == BT_SPOT))
+		{
+			_out += "err: spot mode requires a spot item in hand\n";
 			return;
 		}
 		BattleAction* ca = bg->getCurrentAction();

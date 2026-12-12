@@ -2271,6 +2271,10 @@ RuleItemUseCost BattleUnit::getActionTUs(BattleActionType actionType, const Rule
 				// A3 fire support call; TU cost comes from the item's "use" block.
 				cost = item->getCostUse();
 				break;
+			case BA_SPOT:
+				// F9 spotter; TU cost comes from the item's "spotAction" block.
+				cost.Time = item->getSpotAction().tuUse;
+				break;
 			default:
 				break;
 		}

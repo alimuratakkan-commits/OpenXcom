@@ -285,6 +285,9 @@ public:
 	std::pair<int, Position> checkAdjacentDoors(Position pos, TilePart part);
 	/// Recalculates FOV of all units in-game.
 	void recalculateFOV();
+
+	/// F9 spotter: force visibility of tiles/units inside active spot areas (player perception only).
+	void applySpotMask();
 	/// Get direction to a certain point
 	int getDirectionTo(Position origin, Position target) const;
 	/// Get arc between two direction.

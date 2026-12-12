@@ -437,6 +437,21 @@ void SavedBattleGame::load(const YAML::YamlNodeReader& node, Mod *mod, SavedGame
 			_supportStrikes.push_back(strike);
 		}
 	}
+	// F9 spotter: deserialize active spot areas.
+	if (reader["spotAreas"])
+	{
+		for (const auto& areaReader : reader["spotAreas"].children())
+		{
+			SpotArea area;
+			area.center.x = areaReader["centerX"].readVal<int>(0);
+			area.center.y = areaReader["centerY"].readVal<int>(0);
+			area.center.z = areaReader["centerZ"].readVal<int>(0);
+			area.radius = areaReader["radius"].readVal<int>(0);
+			area.turnsRemaining = areaReader["turnsRemaining"].readVal<int>(0);
+			if (area.radius > 0 && area.turnsRemaining > 0)
+				_spotAreas.push_back(area);
+		}
+	}
 	// A5: deserialize per-mission fire-support budget.
 	if (reader["supportBudget"])
 	{
@@ -661,6 +676,18 @@ void SavedBattleGame::save(YAML::YamlNodeWriter writer) const
 			s.write("turnsRemaining", strike.turnsRemaining);
 			s.write("soundLaunch", strike.soundLaunch);
 			s.write("soundIncoming", strike.soundIncoming);
+		});
+	// F9 spotter: serialize active spot areas.
+	writer.write("spotAreas", _spotAreas,
+		[](YAML::YamlNodeWriter& w, const SpotArea& area)
+		{
+			YAML::YamlNodeWriter s = w.write();
+			s.setAsMap();
+			s.write("centerX", area.center.x);
+			s.write("centerY", area.center.y);
+			s.write("centerZ", area.center.z);
+			s.write("radius", area.radius);
+			s.write("turnsRemaining", area.turnsRemaining);
 		});
 	// A5: serialize per-mission fire-support budget (named map, same pattern as "baseItems").
 	{
@@ -1674,6 +1701,10 @@ void SavedBattleGame::endTurn()
 	if (_side == FACTION_PLAYER)
 		processSupportStrikes();
 
+	// F9 spotter: tick spot area countdown once per game round (player-turn start).
+	if (_side == FACTION_PLAYER)
+		processSpotAreas();
+
 	//fov check will be done by `BattlescapeGame::endTurn`
 
 	if (_side != FACTION_PLAYER)
@@ -1687,6 +1718,40 @@ void SavedBattleGame::endTurn()
 void SavedBattleGame::addSupportStrike(const SupportStrike& strike)
 {
 	_supportStrikes.push_back(strike);
+}
+
+/**
+ * F9 spotter: Add a spot area. If an area with the same center exists,
+ * its timer is refreshed (max of both) instead of duplicating.
+ */
+void SavedBattleGame::addSpotArea(const SpotArea& area)
+{
+	for (SpotArea& existing : _spotAreas)
+	{
+		if (existing.center == area.center && existing.radius == area.radius)
+		{
+			if (area.turnsRemaining > existing.turnsRemaining)
+				existing.turnsRemaining = area.turnsRemaining;
+			return;
+		}
+	}
+	_spotAreas.push_back(area);
+}
+
+/**
+ * F9 spotter: Decrement spot area timers at the player-turn transition;
+ * remove expired ones. A spot used during player turn T with duration 1
+ * covers the rest of T and the alien turn, expiring at the start of T+1.
+ */
+void SavedBattleGame::processSpotAreas()
+{
+	for (std::vector<SpotArea>::iterator i = _spotAreas.begin(); i != _spotAreas.end();)
+	{
+		if (--(i->turnsRemaining) <= 0)
+			i = _spotAreas.erase(i);
+		else
+			++i;
+	}
 }
 
 /**

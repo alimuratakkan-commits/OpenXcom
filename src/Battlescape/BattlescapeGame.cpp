@@ -1735,7 +1735,7 @@ void BattlescapeGame::primaryAction(Position pos)
 
 	if (_currentAction.targeting && _save->getSelectedUnit())
 	{
-		if (_currentAction.type != BA_THROW && _currentAction.type != BA_CALL_STRIKE && _currentAction.weapon && _currentAction.weapon->getRules()->isOutOfRange(_currentAction.actor->distance3dToPositionSq(pos)))
+		if (_currentAction.type != BA_THROW && _currentAction.type != BA_CALL_STRIKE && _currentAction.type != BA_SPOT && _currentAction.weapon && _currentAction.weapon->getRules()->isOutOfRange(_currentAction.actor->distance3dToPositionSq(pos)))
 		{
 			_parentState->warning("STR_OUT_OF_RANGE");
 			return;
@@ -2002,6 +2002,80 @@ void BattlescapeGame::primaryAction(Position pos)
 					{
 						_parentState->warning(error);
 					}
+				}
+			}
+		}
+		else if (_currentAction.type == BA_SPOT && _currentAction.weapon &&
+			_currentAction.weapon->getRules()->getBattleType() == BT_SPOT)
+		{
+			// F9 spotter: aim any tile on the same level with clear LOS; outdoors only.
+			Tile *targetTile = _save->getTile(pos);
+			const SpotAction& spot = _currentAction.weapon->getRules()->getSpotAction();
+			if (!targetTile)
+			{
+				// no tile there, ignore the click
+			}
+			else if (_save->getDepth() != 0)
+			{
+				// underground: no overwatch spotter through roofs/rock
+				_parentState->warning("STR_SPOT_INDOORS");
+			}
+			else if (pos.z != _currentAction.actor->getPosition().z)
+			{
+				_parentState->warning("STR_SPOT_SAME_LEVEL");
+			}
+			else if (!_save->getTileEngine()->isTileInLOS(&_currentAction, targetTile, false))
+			{
+				_parentState->warning("STR_LINE_OF_SIGHT_REQUIRED");
+			}
+			else
+			{
+				std::string error;
+				if (_currentAction.spendTU(&error))
+				{
+					SpotArea area;
+					area.center = pos;
+					area.radius = spot.radius;
+					area.turnsRemaining = spot.duration;
+					_save->addSpotArea(area);
+					_save->getTileEngine()->applySpotMask();
+					// Instant report: living units inside the spotted area.
+					int hostiles = 0;
+					int civilians = 0;
+					for (BattleUnit *bu : *_save->getUnits())
+					{
+						if (bu->getHealth() <= 0)
+							continue;
+						Position upos = bu->getPosition();
+						if (upos.z != area.center.z)
+							continue;
+						if (std::abs(upos.x - area.center.x) > area.radius || std::abs(upos.y - area.center.y) > area.radius)
+							continue;
+						if (bu->getFaction() == FACTION_HOSTILE)
+							++hostiles;
+						else if (bu->getFaction() == FACTION_NEUTRAL)
+							++civilians;
+					}
+					std::string msg = _parentState->getGame()->getLanguage()->getString("STR_SPOT_REPORT");
+					size_t pct = msg.find("%d");
+					if (pct != std::string::npos)
+						msg.replace(pct, 2, std::to_string(hostiles));
+					pct = msg.find("%d");
+					if (pct != std::string::npos)
+						msg.replace(pct, 2, std::to_string(civilians));
+					_parentState->warningLongRaw(msg);
+					UiBridge::instance().battleEvent(std::string("{\"e\":\"spot\",\"x\":")
+						+ std::to_string(area.center.x) + ",\"y\":" + std::to_string(area.center.y)
+						+ ",\"z\":" + std::to_string(area.center.z)
+						+ ",\"radius\":" + std::to_string(area.radius)
+						+ ",\"duration\":" + std::to_string(area.turnsRemaining)
+						+ ",\"hostiles\":" + std::to_string(hostiles)
+						+ ",\"civilians\":" + std::to_string(civilians) + "}");
+					cancelCurrentAction();
+				}
+				else
+				{
+					_parentState->warning(error);
 				}
 			}
 		}

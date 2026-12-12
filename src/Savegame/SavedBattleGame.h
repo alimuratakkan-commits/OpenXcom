@@ -44,6 +44,14 @@ struct SupportStrike
 	// Deterministic bracketing axis: +X (forward), -X (backward).
 };
 
+// F9 spotter: active spot area created by the BA_SPOT action.
+struct SpotArea
+{
+	Position center;       // tile coordinates (x, y, z) of the aimed tile
+	int radius;            // Chebyshev radius (5x5 = radius 2)
+	int turnsRemaining;    // ticks at the start of each player turn; removed at 0
+};
+
 class Tile;
 class SavedGame;
 class MapDataSet;
@@ -149,6 +157,9 @@ private:
 
 	// A2 Fire Support: queue of pending support strikes.
 	std::vector<SupportStrike> _supportStrikes;
+
+	// F9 spotter: active spot areas (visibility mask).
+	std::vector<SpotArea> _spotAreas;
 
 	// A5: per-mission fire-support budget (set at battle generation; -1 = unlimited / no supportBudget section).
 	int _supportAirRemaining = -1;
@@ -704,6 +715,13 @@ public:
 	void addSupportStrike(const SupportStrike& strike);
 	/// Process support strikes countdown and trigger impacts (called at turn transition).
 	void processSupportStrikes();
+
+	// F9 spotter: active spot areas access.
+	const std::vector<SpotArea>& getSpotAreas() const { return _spotAreas; }
+	/// Add a spot area (deduplicated: same center refreshes the timer).
+	void addSpotArea(const SpotArea& area);
+	/// Tick spot area countdown at the player-turn transition; removes expired areas.
+	void processSpotAreas();
 
 	// A5: per-mission fire-support budget access (-1 = unlimited).
 	int getSupportAirRemaining() const { return _supportAirRemaining; }
