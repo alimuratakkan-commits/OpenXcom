@@ -434,6 +434,7 @@ void SavedBattleGame::load(const YAML::YamlNodeReader& node, Mod *mod, SavedGame
 			strike.turnsRemaining = strikeReader["turnsRemaining"].readVal<int>(0);
 			strike.soundLaunch = strikeReader["soundLaunch"].readVal<int>(-1);
 			strike.soundIncoming = strikeReader["soundIncoming"].readVal<int>(-1);
+			strike.weapon = strikeReader["weapon"].readVal<std::string>(std::string("STR_HIGH_EXPLOSIVE"));
 			_supportStrikes.push_back(strike);
 		}
 	}
@@ -676,6 +677,7 @@ void SavedBattleGame::save(YAML::YamlNodeWriter writer) const
 			s.write("turnsRemaining", strike.turnsRemaining);
 			s.write("soundLaunch", strike.soundLaunch);
 			s.write("soundIncoming", strike.soundIncoming);
+		s.write("weapon", strike.weapon);
 		});
 	// F9 spotter: serialize active spot areas.
 	writer.write("spotAreas", _spotAreas,
@@ -1810,8 +1812,11 @@ void SavedBattleGame::processSupportStrikes()
 		}
 
 		// Trigger explosion using the same path as the `explode` bridge command
-		// (STR_HIGH_EXPLOSIVE, DT_HE, power 110, radius 5).
-		RuleItem* rule = _rule->getItem("STR_HIGH_EXPLOSIVE", false);
+		// (default STR_HIGH_EXPLOSIVE, DT_HE, power 110, radius 5; A4: per-strike
+		// payload item rule when set).
+		RuleItem* rule = _rule->getItem(strike.weapon, false);
+		if (!rule)
+			rule = _rule->getItem("STR_HIGH_EXPLOSIVE", false);
 		if (rule && _battleState && _battleState->getBattleGame())
 		{
 			// Synthetic explosive item; kept alive for the explosion animation's
@@ -1831,7 +1836,8 @@ void SavedBattleGame::processSupportStrikes()
 			std::string kindStr = (strike.kind == SupportStrike::ARTILLERY) ? "artillery" : "airstrike";
 			std::string event = "{\"e\":\"strike_impact\",\"kind\":\"" + kindStr + "\",\"x\":" + std::to_string(impactPos.x)
 				+ ",\"y\":" + std::to_string(impactPos.y) + ",\"z\":" + std::to_string(impactPos.z)
-				+ ",\"turn\":" + std::to_string(getTurn()) + "}";
+				+ ",\"turn\":" + std::to_string(getTurn())
+				+ ",\"weapon\":\"" + strike.weapon + "\"}";
 			UiBridge::instance().battleEvent(event);
 		}
 

@@ -486,6 +486,7 @@ private:
 	bool _convertToCivilian;
 	bool _LOSRequired, _underwaterOnly, _landOnly, _psiReqiured, _manaRequired;
 	int _supportCall = 0; // BT_CALLSTRIKE items: 0 = none, 1 = artillery, 2 = airstrike
+	std::string _strikeWeapon; // A4: payload item type used for the explosion (empty = default)
 	SpotAction _spotAction; // F9: BT_SPOT items (tuUse 0 = no spot action)
 	std::string _callStrikeActionName; // BT_CALLSTRIKE action menu entry name
 	std::string _callStrikeMessage; // A5b: on-screen confirm text key; "%d" replaced with ETA in turns
@@ -1027,6 +1028,7 @@ public:
 	bool isLOSRequired() const;
 	/// Fire support call type for BT_CALLSTRIKE items (0 = none, 1 = artillery, 2 = airstrike).
 	int getSupportCall() const { return _supportCall; }
+	const std::string& getStrikeWeapon() const { return _strikeWeapon; }
 	const SpotAction& getSpotAction() const { return _spotAction; }
 	const std::string& getCallStrikeMessage() const { return _callStrikeMessage; }
 	int getCallSoundLaunch() const { return _callSoundLaunch; }

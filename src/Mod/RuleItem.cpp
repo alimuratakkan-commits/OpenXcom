@@ -653,6 +653,8 @@ void RuleItem::load(const YAML::YamlNodeReader& node, Mod *mod, const ModScript&
 			else _supportCall = 0;
 		}
 	}
+	// A4: payload upgrade item declares which item rule powers the explosion.
+	reader.tryRead("strikeWeapon", _strikeWeapon);
 	// F9 spotter: spotAction block for BT_SPOT items (tuUse 0 = no spot action).
 	if (reader["spotAction"])
 	{

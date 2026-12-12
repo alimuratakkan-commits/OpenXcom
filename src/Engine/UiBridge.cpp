@@ -1193,11 +1193,12 @@ void UiBridge::handle(Game* game, const std::string& line)
 	if (line.compare(0, 7, "support") == 0)
 	{
 		// A2 Fire Support: queue a support strike (artillery or airstrike).
-		// Usage: support artillery|airstrike <x> <y> <z>
+		// Usage: support artillery|airstrike <x> <y> <z> [weaponItem]
 		char kindBuf[16] = {0};
+		char weaponBuf[64] = {0};
 		int x = 0, y = 0, z = 0;
-		int got = std::sscanf(line.c_str(), "support %15s %d %d %d", kindBuf, &x, &y, &z);
-		if (got < 4) { _out += "err: usage support artillery|airstrike <x> <y> <z>\n"; return; }
+		int got = std::sscanf(line.c_str(), "support %15s %d %d %d %63s", kindBuf, &x, &y, &z, weaponBuf);
+		if (got < 4) { _out += "err: usage support artillery|airstrike <x> <y> <z> [weaponItem]\n"; return; }
 		BattlescapeGame* bg = topBattleGame(game);
 		if (!bg) { _out += "not in battlescape\n"; return; }
 		if (bg->isBusy()) { _out += "err: busy\n"; return; }
@@ -1220,6 +1221,12 @@ void UiBridge::handle(Game* game, const std::string& line)
 		strike.kind = kind;
 		strike.target = Position(x, y, z);
 		strike.turnsRemaining = initialTurns;
+		if (got >= 5 && weaponBuf[0])
+		{
+			if (!game->getMod()->getItem(weaponBuf, false))
+			{ _out += std::string("err: unknown weapon item ") + weaponBuf + "\n"; return; }
+			strike.weapon = weaponBuf;
+		}
 		save->addSupportStrike(strike);
 
 		// JSON response: {e:"strike_queued", kind, target, eta} — eta = turns until strike fully resolved.
@@ -1256,7 +1263,8 @@ void UiBridge::handle(Game* game, const std::string& line)
 			first = false;
 			_out += "{\"kind\":\"" + std::string(s.kind == SupportStrike::ARTILLERY ? "artillery" : "airstrike")
 				+ "\",\"x\":" + std::to_string(s.target.x) + ",\"y\":" + std::to_string(s.target.y)
-				+ ",\"z\":" + std::to_string(s.target.z) + ",\"turnsRemaining\":" + std::to_string(s.turnsRemaining) + "}";
+				+ ",\"z\":" + std::to_string(s.target.z) + ",\"turnsRemaining\":" + std::to_string(s.turnsRemaining)
+				+ ",\"weapon\":\"" + s.weapon + "\"}";
 		}
 		_out += "]\n";
 		return;

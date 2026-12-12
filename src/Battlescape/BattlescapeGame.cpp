@@ -1947,6 +1947,18 @@ void BattlescapeGame::primaryAction(Position pos)
 						strike.turnsRemaining = (strike.kind == SupportStrike::ARTILLERY) ? 3 : 1;
 						strike.soundLaunch = callRules->getCallSoundLaunch();
 						strike.soundIncoming = callRules->getCallSoundIncoming();
+						// A4: payload upgrade — if the operator carries a munition item
+						// matching this strike kind with strikeWeapon set, use its warhead.
+						int wantCall = (kind == SupportStrike::AIRSTRIKE) ? 2 : 1;
+						for (BattleItem* payload : *_currentAction.actor->getInventory())
+						{
+							const RuleItem* pr = payload->getRules();
+							if (pr->getSupportCall() == wantCall && !pr->getStrikeWeapon().empty())
+							{
+								strike.weapon = pr->getStrikeWeapon();
+								break;
+							}
+						}
 						_save->addSupportStrike(strike);
 						// A5: consume one right; -1 (unlimited) stays untouched.
 						if (kind == SupportStrike::AIRSTRIKE)
