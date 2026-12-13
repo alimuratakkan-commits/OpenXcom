@@ -4220,6 +4220,21 @@ void BattlescapeState::showSupportBudgetMessage()
 			msg = tmpl + " " + countryName;
 		}
 	}
+	else if (!hasArtilleryBudget)
+	{
+		// A7: unlimited artillery (no host country) with tracked air budget.
+		std::string tmpl = lang->getString("STR_SUPPORT_BUDGET_UNL_ARTILLERY");
+		size_t pct1 = tmpl.find("%d");
+		if (pct1 != std::string::npos)
+		{
+			msg = tmpl;
+			msg.replace(pct1, 2, std::to_string(hasAirBudget ? air : 0));
+		}
+		else
+		{
+			msg = tmpl + " " + std::to_string(hasAirBudget ? air : 0) + "x airstrike";
+		}
+	}
 	else
 	{
 		// Normal: "Support: Nx airstrike, Mx artillery"
