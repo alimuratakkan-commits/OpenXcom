@@ -1960,6 +1960,9 @@ void BattlescapeGame::primaryAction(Position pos)
 							}
 						}
 						_save->addSupportStrike(strike);
+						// A11: enemies that can see the operator answer the call.
+						if (kind == SupportStrike::ARTILLERY)
+							_save->maybeQueueCounterBattery(_currentAction.actor);
 						// A5: consume one right; -1 (unlimited) stays untouched.
 						if (kind == SupportStrike::AIRSTRIKE)
 						{

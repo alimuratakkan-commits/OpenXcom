@@ -465,6 +465,7 @@ void SavedBattleGame::load(const YAML::YamlNodeReader& node, Mod *mod, SavedGame
 		_supportFunding = b["funding"].readVal<int>(0);
 		_supportPact = b["pact"].readVal<bool>(false);
 		_alienSupportRemaining = b["alienRemaining"].readVal<int>(0);
+		_alienCounterRemaining = b["alienCounterRemaining"].readVal<int>(0);
 		_commandRemaining = b["commandRemaining"].readVal<int>(0);
 	}
 	_scriptValues.load(reader, _rule->getScriptGlobal());
@@ -706,6 +707,7 @@ void SavedBattleGame::save(YAML::YamlNodeWriter writer) const
 		b.write("funding", _supportFunding);
 		b.write("pact", _supportPact);
 		b.write("alienRemaining", _alienSupportRemaining);
+		b.write("alienCounterRemaining", _alienCounterRemaining);
 		b.write("commandRemaining", _commandRemaining);
 	}
 	_scriptValues.save(writer, _rule->getScriptGlobal());
@@ -2039,6 +2041,65 @@ void SavedBattleGame::queueAlienSupportStrike()
 		+ ",\"z\":" + std::to_string(strike.target.z) + "}"
 		+ ",\"weapon\":\"" + strike.weapon + "\""
 		+ ",\"alienRemaining\":" + std::to_string(_alienSupportRemaining) + "}");
+}
+
+/**
+ * A11: counter-battery. When the player calls artillery, at least one conscious
+ * hostile must currently SEE the operator (pure sight, same check as A6). If so,
+ * queue a hostile artillery answer onto the operator's position AT CALL TIME
+ * (fixed — an operator who moves out escapes). Same bracket pattern as A6
+ * (3 turns: +3X, -3X, direct). Separate per-battle budget (alienCounterShots),
+ * granted in every battle regardless of alien-sympathizer status. No player-
+ * facing message; the warning is only the incoming whistle sound.
+ */
+void SavedBattleGame::maybeQueueCounterBattery(BattleUnit* operatorUnit)
+{
+	if (_alienCounterRemaining <= 0)
+		return;
+	const Mod::SupportBudget* sb = _rule->getSupportBudget();
+	if (!sb || sb->alienCounterShots <= 0)
+		return;
+	if (getDepth() != 0)
+		return; // underground: counter-battery can't shoot through rock
+	if (!operatorUnit || operatorUnit->isOut() || operatorUnit->getFaction() != FACTION_PLAYER)
+		return;
+
+	Tile* opTile = getTile(operatorUnit->getPosition());
+	if (!opTile)
+		return;
+
+	bool spotted = false;
+	for (BattleUnit* u : _units)
+	{
+		// z-level within an outdoor map is fine; the underground gate is getDepth() above.
+		if (u->getFaction() != FACTION_HOSTILE || u->isOut())
+			continue;
+		if (getTileEngine()->visible(u, opTile))
+		{
+			spotted = true;
+			break;
+		}
+	}
+	if (!spotted)
+		return;
+
+	SupportStrike strike;
+	strike.kind = SupportStrike::ARTILLERY;
+	strike.target = operatorUnit->getPosition(); // fixed at call time
+	strike.turnsRemaining = 3; // bracket pattern: +3X, -3X, direct
+	strike.weapon = sb->alienWeapon;
+	strike.soundIncoming = sb->alienSoundIncoming; // whistle = the only warning
+	strike.hostile = true;
+	_supportStrikes.push_back(strike);
+	--_alienCounterRemaining;
+
+	UiBridge::instance().battleEvent(std::string("{\"e\":\"support_call\",\"kind\":\"artillery\",\"hostile\":1,\"counter\":1")
+		+ ",\"eta\":" + std::to_string(strike.turnsRemaining)
+		+ ",\"target\":{\"x\":" + std::to_string(strike.target.x)
+		+ ",\"y\":" + std::to_string(strike.target.y)
+		+ ",\"z\":" + std::to_string(strike.target.z) + "}"
+		+ ",\"weapon\":\"" + strike.weapon + "\""
+		+ ",\"counterRemaining\":" + std::to_string(_alienCounterRemaining) + "}");
 }
 
 /** 

@@ -1232,6 +1232,10 @@ void UiBridge::handle(Game* game, const std::string& line)
 		}
 		save->addSupportStrike(strike);
 
+		// A11: counter-battery — the operator is the currently selected player unit.
+		if (kind == SupportStrike::ARTILLERY)
+			save->maybeQueueCounterBattery(save->getSelectedUnit());
+
 		// JSON response: {e:"strike_queued", kind, target, eta} — eta = turns until strike fully resolved.
 		_out += "{\"e\":\"strike_queued\",\"kind\":\"" + std::string(kindBuf) + "\",\"target\":{\"x\":" + std::to_string(x)
 			+ ",\"y\":" + std::to_string(y) + ",\"z\":" + std::to_string(z) + "},\"eta\":" + std::to_string(initialTurns) + "}\n";
@@ -1250,6 +1254,7 @@ void UiBridge::handle(Game* game, const std::string& line)
 			+ ",\"pact\":" + (save->getSupportPact() ? "true" : "false")
 			+ ",\"alienSympathizer\":" + (save->getSupportAlienSympathizer() ? "true" : "false")
 			+ ",\"alienRemaining\":" + std::to_string(save->getAlienSupportRemaining())
+			+ ",\"counterRemaining\":" + std::to_string(save->getAlienCounterRemaining())
 			+ ",\"commandRemaining\":" + std::to_string(save->getCommandRemaining())
 			+ ",\"strikesQueued\":" + std::to_string((int)save->getSupportStrikes().size()) + "}\n";
 		return;

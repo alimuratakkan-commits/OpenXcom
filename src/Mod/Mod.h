@@ -177,6 +177,9 @@ public:
 		std::string alienWeapon = "STR_HIGH_EXPLOSIVE"; // enemy warhead item rule
 		int alienSoundLaunch = -1;        // BATTLE.CAT index (-1 = silent)
 		int alienSoundIncoming = -1;      // BATTLE.CAT index (-1 = silent)
+		// A11: counter-battery — enemy rounds spent answering the player's artillery
+		// call when any conscious hostile has LOS on the operator (every battle).
+		int alienCounterShots = 0;
 	};
 
 private:

@@ -2650,6 +2650,8 @@ void BattlescapeGenerator::applySupportBudget()
 		_save->setSupportAirRemaining(rules->battleModeAirShots);
 		_save->setSupportArtilleryRemaining(-1);
 		_save->setSupportBudgetInfo(std::string(), 0, false, false);
+		// A11: counter-battery also answers calls in country-less battles.
+		_save->setAlienCounterRemaining(rules->alienCounterShots);
 		return;
 	}
 
@@ -2701,6 +2703,8 @@ void BattlescapeGenerator::applySupportBudget()
 	// A6: alien-sympathizer battleground -> the enemy gets artillery rounds too.
 	if (alienSympathizer)
 		_save->setAlienSupportRemaining(rules->alienArtilleryShots);
+	// A11: counter-battery rounds — granted in every battle, sympathizer gate NOT required.
+	_save->setAlienCounterRemaining(rules->alienCounterShots);
 }
 
 /**

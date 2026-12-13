@@ -176,6 +176,8 @@ private:
 	bool _supportPact = false;
 	// A6: hostile artillery rounds remaining this battle (alien-sympathizer country).
 	int _alienSupportRemaining = 0;
+	// A11: counter-battery rounds remaining this battle (answers player artillery calls).
+	int _alienCounterRemaining = 0;
 
 	/// Selects a soldier.
 	BattleUnit *selectPlayerUnit(int dir, bool checkReselect = false, bool setReselect = false, bool checkInventory = false);
@@ -725,6 +727,8 @@ public:
 	void processSupportStrikes();
 	/// A6: queue one hostile artillery strike at the start of an alien turn.
 	void queueAlienSupportStrike();
+	/// A11: answer a player artillery call if any conscious hostile sees the operator.
+	void maybeQueueCounterBattery(BattleUnit* operatorUnit);
 
 	// F9 spotter: active spot areas access.
 	const std::vector<SpotArea>& getSpotAreas() const { return _spotAreas; }
@@ -751,6 +755,8 @@ public:
 	const std::string& getSupportCountry() const { return _supportCountry; }
 	int getAlienSupportRemaining() const { return _alienSupportRemaining; }
 	void setAlienSupportRemaining(int n) { _alienSupportRemaining = n; }
+	int getAlienCounterRemaining() const { return _alienCounterRemaining; }
+	void setAlienCounterRemaining(int n) { _alienCounterRemaining = n < 0 ? 0 : n; }
 	int getSupportFunding() const { return _supportFunding; }
 	bool getSupportPact() const { return _supportPact; }
 	void setSupportBudgetInfo(const std::string& country, int funding, bool pact, bool alienSympathizer)
