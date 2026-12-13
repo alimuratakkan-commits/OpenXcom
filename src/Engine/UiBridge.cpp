@@ -620,6 +620,9 @@ void UiBridge::handle(Game* game, const std::string& line)
 			out += ",\"stun\":" + std::to_string(u->getStunlevel());
 			out += ",\"energy\":" + std::to_string(u->getEnergy());
 			out += ",\"tu\":" + std::to_string(u->getTimeUnits());
+			out += ",\"kneeled\":" + std::to_string(u->isKneeled() ? 1 : 0);
+			out += ",\"morale\":" + std::to_string(u->getMorale());
+			out += ",\"rank\":" + std::to_string(u->getRankInt());
 			out += ",\"wounds\":" + std::to_string(u->getFatalWounds());
 			{
 				BattleItem* rh = u->getRightHandWeapon();
@@ -1247,7 +1250,47 @@ void UiBridge::handle(Game* game, const std::string& line)
 			+ ",\"pact\":" + (save->getSupportPact() ? "true" : "false")
 			+ ",\"alienSympathizer\":" + (save->getSupportAlienSympathizer() ? "true" : "false")
 			+ ",\"alienRemaining\":" + std::to_string(save->getAlienSupportRemaining())
+			+ ",\"commandRemaining\":" + std::to_string(save->getCommandRemaining())
 			+ ",\"strikesQueued\":" + std::to_string((int)save->getSupportStrikes().size()) + "}\n";
+		return;
+	}
+
+	if (line.compare(0, 7, "command") == 0)
+	{
+		// A9/A10: radio command. "command" / "command status" -> quota + leader id.
+		// "command cover" / "command assault" -> issue the command via the leader.
+		SavedBattleGame* save = game->getSavedGame() ? game->getSavedGame()->getSavedBattle() : nullptr;
+		if (!save) { _out += "not in battlescape\n"; return; }
+		char sub[16] = {0};
+		std::sscanf(line.c_str(), "command %15s", sub);
+		BattleUnit* leader = save->getCommandLeader();
+		if (sub[0] == 0 || !std::strcmp(sub, "status"))
+		{
+			_out += "{\"commandRemaining\":" + std::to_string(save->getCommandRemaining())
+				+ ",\"leaderId\":" + std::to_string(leader ? leader->getId() : -1) + "}\n";
+			return;
+		}
+		BattleActionType t = BA_NONE;
+		if (!std::strcmp(sub, "cover")) t = BA_COMMAND_COVER;
+		else if (!std::strcmp(sub, "assault")) t = BA_COMMAND_ASSAULT;
+		else { _out += "err: subcommands: status cover assault\n"; return; }
+		if (!leader) { _out += "err: no living player unit with a command radio\n"; return; }
+		BattleItem* radio = 0;
+		for (BattleItem* item : *leader->getInventory())
+		{
+			if (item->getRules()->getCommandAction().commandsPerBattle > 0) { radio = item; break; }
+		}
+		if (!radio) { _out += "err: leader carries no command radio\n"; return; }
+		BattleAction ca;
+		ca.type = t;
+		ca.actor = leader;
+		ca.weapon = radio;
+		ca.updateTU();
+		std::string msg;
+		bool ok = save->issueCommand(&ca, msg);
+		_out += "{\"ok\":" + (ok ? std::string("true") : std::string("false"))
+			+ ",\"msg\":\"" + msg
+			+ "\",\"commandRemaining\":" + std::to_string(save->getCommandRemaining()) + "}\n";
 		return;
 	}
 

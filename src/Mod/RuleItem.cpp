@@ -665,6 +665,20 @@ void RuleItem::load(const YAML::YamlNodeReader& node, Mod *mod, const ModScript&
 		if (_spotAction.radius < 0) _spotAction.radius = 0;
 		if (_spotAction.duration < 1) _spotAction.duration = 1;
 	}
+	// A9/A10: commandAction block for radio command items (quota 0 = no command action).
+	if (reader["commandAction"])
+	{
+		const YAML::YamlNodeReader& ca = reader["commandAction"];
+		_commandAction.commandsPerBattle = ca["commandsPerBattle"].readVal<int>(0);
+		_commandAction.moraleBonus = ca["moraleBonus"].readVal<int>(20);
+		_commandAction.tuBonus = ca["tuBonus"].readVal<int>(25);
+		_commandAction.coverAction = ca["coverAction"].readVal<std::string>("");
+		_commandAction.assaultAction = ca["assaultAction"].readVal<std::string>("");
+		_commandAction.coverMessage = ca["coverMessage"].readVal<std::string>("");
+		_commandAction.assaultMessage = ca["assaultMessage"].readVal<std::string>("");
+		_commandAction.rejectMessage = ca["rejectMessage"].readVal<std::string>("");
+		if (_commandAction.commandsPerBattle < 0) _commandAction.commandsPerBattle = 0;
+	}
 	reader.tryRead("callStrikeAction", _callStrikeActionName);
 	// A5b: on-screen confirmation text shown when the strike is queued ("%d" = ETA in turns).
 	reader.tryRead("callStrikeMessage", _callStrikeMessage);

@@ -39,6 +39,8 @@ class ActionMenuItem : public InteractiveSurface
 {
 private:
 	bool _highlighted;
+	bool _disabled = false;      // A9/A10: greyed-out (visible but not selectable)
+	Uint8 _normalColor = 255;    // A9/A10: palette color used when enabled
 	BattleActionType _action;
 	const RuleSkill* _skill;
 	int _tu, _highlightModifier;
@@ -58,6 +60,10 @@ public:
 	const RuleSkill* getSkill() const;
 	/// Gets the assigned action TUs.
 	int getTUs() const;
+	/// A9/A10: grey the entry out (still visible, click is refused by the gate).
+	void setDisabled(bool disabled);
+	/// A9/A10: whether this entry is greyed out.
+	bool isDisabled() const { return _disabled; }
 	/// Sets the palettes.
 	void setPalette(const SDL_Color *colors, int firstcolor, int ncolors) override;
 	/// Redraws it.

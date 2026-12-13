@@ -205,6 +205,25 @@ ActionMenuState::ActionMenuState(BattleAction *action, int x, int y) : _action(a
 		}
 	}
 
+	// A9/A10: radio command lines on any item with a commandAction block.
+	// Visible to every radio carrier; greyed out for everyone except the
+	// command leader (clicks are refused by the canUseWeapon gate anyway).
+	if (weapon->getCommandAction().commandsPerBattle > 0 && id + 1 < 6)
+	{
+		const CommandAction& ca = weapon->getCommandAction();
+		addItem(BA_COMMAND_COVER, ca.coverAction.empty() ? "STR_CMD_TAKE_COVER" : ca.coverAction, &id, SDLK_UNKNOWN);
+		addItem(BA_COMMAND_ASSAULT, ca.assaultAction.empty() ? "STR_CMD_ASSAULT" : ca.assaultAction, &id, SDLK_UNKNOWN);
+		if (_action->actor != _game->getSavedGame()->getSavedBattle()->getCommandLeader())
+		{
+			for (int i = 0; i < 6; ++i)
+			{
+				const BattleActionType t = _actionMenu[i]->getAction();
+				if (t == BA_COMMAND_COVER || t == BA_COMMAND_ASSAULT)
+					_actionMenu[i]->setDisabled(true);
+			}
+		}
+	}
+
 }
 
 /**
@@ -354,6 +373,17 @@ void ActionMenuState::handleAction()
 		else if (_action->type == BA_UNPRIME)
 		{
 			_game->popState();
+		}
+		else if (_action->type == BA_COMMAND_COVER || _action->type == BA_COMMAND_ASSAULT)
+		{
+			// A9/A10: no targeting; execute immediately (medikit pattern). The
+			// canUseWeapon gate above already enforced leader + quota checks.
+			_game->popState();
+			std::string msg;
+			if (_game->getSavedGame()->getSavedBattle()->issueCommand(_action, msg))
+				_action->result = msg; // success toast (same channel as refusals)
+			else
+				_action->result = msg;
 		}
 		else if (_action->type == BA_USE && weapon->getBattleType() == BT_MEDIKIT)
 		{

@@ -465,6 +465,7 @@ void SavedBattleGame::load(const YAML::YamlNodeReader& node, Mod *mod, SavedGame
 		_supportFunding = b["funding"].readVal<int>(0);
 		_supportPact = b["pact"].readVal<bool>(false);
 		_alienSupportRemaining = b["alienRemaining"].readVal<int>(0);
+		_commandRemaining = b["commandRemaining"].readVal<int>(0);
 	}
 	_scriptValues.load(reader, _rule->getScriptGlobal());
 
@@ -705,6 +706,7 @@ void SavedBattleGame::save(YAML::YamlNodeWriter writer) const
 		b.write("funding", _supportFunding);
 		b.write("pact", _supportPact);
 		b.write("alienRemaining", _alienSupportRemaining);
+		b.write("commandRemaining", _commandRemaining);
 	}
 	_scriptValues.save(writer, _rule->getScriptGlobal());
 }
@@ -1206,6 +1208,25 @@ bool SavedBattleGame::canUseWeapon(const BattleItem* weapon, const BattleUnit* u
 	if (!weapon || !unit) return false;
 
 	const RuleItem *rule = weapon->getRules();
+
+	// A9/A10: radio command gate — item must grant commands, quota must remain,
+	// and only the highest-ranked equipped living soldier may issue them.
+	if (actionType == BA_COMMAND_COVER || actionType == BA_COMMAND_ASSAULT)
+	{
+		const CommandAction& ca = rule->getCommandAction();
+		if (ca.commandsPerBattle <= 0) return false;
+		if (unit->getFaction() != FACTION_PLAYER) return false;
+		if (_commandRemaining <= 0)
+		{
+			if (message) *message = ca.rejectMessage.empty() ? "STR_CMD_NO_USES" : ca.rejectMessage;
+			return false;
+		}
+		if (getCommandLeader() != unit)
+		{
+			if (message) *message = "STR_CMD_NOT_LEADER";
+			return false;
+		}
+	}
 
 	const BattleItem* ammoItem;
 	if (actionType != BA_NONE)
@@ -1763,6 +1784,86 @@ void SavedBattleGame::processSpotAreas()
 		else
 			++i;
 	}
+}
+
+/**
+ * A9/A10: the command leader is the highest-ranked living, grounded player
+ * soldier currently carrying a command radio anywhere in their inventory
+ * (the mod equips it on the left shoulder). No state is tracked: when the
+ * leader dies or loses the radio, the right passes to the next-ranked
+ * carrier automatically.
+ */
+BattleUnit *SavedBattleGame::getCommandLeader() const
+{
+	BattleUnit *leader = 0;
+	for (BattleUnit *bu : _units)
+	{
+		if (bu->getFaction() != FACTION_PLAYER || bu->isOut() || bu->isFloating())
+			continue;
+		bool hasRadio = false;
+		for (BattleItem *item : *bu->getInventory())
+		{
+			if (item->getRules()->getCommandAction().commandsPerBattle > 0)
+			{
+				hasRadio = true;
+				break;
+			}
+		}
+		if (!hasRadio)
+			continue;
+		if (!leader || bu->getRankInt() > leader->getRankInt())
+			leader = bu;
+	}
+	return leader;
+}
+
+/**
+ * A9/A10: issue a radio command (cover / assault). Assumes the canUseWeapon
+ * gate already passed for UI actions; re-checks quota for scripted callers.
+ * Costs the issuing unit's TU (item's tuUse), spends one shared quota point,
+ * then applies the effect to every living player unit.
+ */
+bool SavedBattleGame::issueCommand(BattleAction *action, std::string &msg)
+{
+	if (!action || !action->actor || !action->weapon)
+		return false;
+	const CommandAction &ca = action->weapon->getRules()->getCommandAction();
+	if (ca.commandsPerBattle <= 0)
+		return false;
+	if (getCommandLeader() != action->actor)
+	{
+		msg = "STR_CMD_NOT_LEADER";
+		return false;
+	}
+	if (_commandRemaining <= 0)
+	{
+		msg = ca.rejectMessage.empty() ? "STR_CMD_NO_USES" : ca.rejectMessage;
+		return false;
+	}
+	if (!action->spendTU(&msg))
+		return false;
+	_commandRemaining--;
+	const bool cover = (action->type == BA_COMMAND_COVER);
+	for (BattleUnit *bu : _units)
+	{
+		if (bu->getFaction() != FACTION_PLAYER || bu->isOut())
+			continue;
+		if (cover)
+		{
+			// A9: every grounded, non-kneeled friend kneels for free.
+			if (!bu->isFloating() && !bu->isKneeled())
+				bu->kneel(true);
+		}
+		else
+		{
+			// A10: morale boost + bonus TU (setTimeUnits clamps to max TU).
+			bu->moraleChange(ca.moraleBonus);
+			bu->setTimeUnits(bu->getTimeUnits() + ca.tuBonus);
+		}
+	}
+	msg = cover ? (ca.coverMessage.empty() ? "STR_CMD_COVER_MSG" : ca.coverMessage)
+				: (ca.assaultMessage.empty() ? "STR_CMD_ASSAULT_MSG" : ca.assaultMessage);
+	return true;
 }
 
 /**

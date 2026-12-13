@@ -87,6 +87,10 @@ enum BattleActionType : Uint8
 	BA_CALL_STRIKE = 20,
 
 	BA_SPOT = 21,
+
+	// A9/A10: radio command actions (take cover / assault).
+	BA_COMMAND_COVER = 22,
+	BA_COMMAND_ASSAULT = 23,
 };
 
 enum class BattleActionOrigin { CENTRE = 0, LEFT, RIGHT }; // Used for off-centre shooting.
@@ -100,6 +104,19 @@ struct SpotAction
 	int tuUse = 0;      // TU cost; 0 = item has no spot action
 	int radius = 0;     // Chebyshev radius around the target tile (0 = disabled)
 	int duration = 1;   // turns the spot mask stays active (ticks at player-turn start)
+};
+
+// A9/A10: parameters of the radio command actions (BA_COMMAND_COVER/ASSAULT).
+struct CommandAction
+{
+	int commandsPerBattle = 0; // battle-wide shared quota; 0 = item has no command action
+	int moraleBonus = 20;      // A10: morale granted to every player unit
+	int tuBonus = 25;          // A10: TU granted to every player unit (clamped to max)
+	std::string coverAction;   // menu label for BA_COMMAND_COVER
+	std::string assaultAction; // menu label for BA_COMMAND_ASSAULT
+	std::string coverMessage;  // toast shown when cover is issued
+	std::string assaultMessage;// toast shown when assault is issued
+	std::string rejectMessage; // toast when the quota is spent
 };
 class SavedGame;
 class Base;
@@ -488,6 +505,7 @@ private:
 	int _supportCall = 0; // BT_CALLSTRIKE items: 0 = none, 1 = artillery, 2 = airstrike
 	std::string _strikeWeapon; // A4: payload item type used for the explosion (empty = default)
 	SpotAction _spotAction; // F9: BT_SPOT items (tuUse 0 = no spot action)
+	CommandAction _commandAction; // A9/A10: radio command items (commandsPerBattle 0 = none)
 	std::string _callStrikeActionName; // BT_CALLSTRIKE action menu entry name
 	std::string _callStrikeMessage; // A5b: on-screen confirm text key; "%d" replaced with ETA in turns
 	int _callSoundLaunch = -1; // A5c: sound played when the strike call is committed (Mod::NO_SOUND = -1)
@@ -1030,6 +1048,7 @@ public:
 	int getSupportCall() const { return _supportCall; }
 	const std::string& getStrikeWeapon() const { return _strikeWeapon; }
 	const SpotAction& getSpotAction() const { return _spotAction; }
+	const CommandAction& getCommandAction() const { return _commandAction; }
 	const std::string& getCallStrikeMessage() const { return _callStrikeMessage; }
 	int getCallSoundLaunch() const { return _callSoundLaunch; }
 	int getCallSoundIncoming() const { return _callSoundIncoming; }

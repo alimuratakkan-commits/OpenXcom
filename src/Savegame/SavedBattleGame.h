@@ -67,6 +67,7 @@ class RuleStartingCondition;
 class RuleEnviroEffects;
 class BattleItem;
 class BattleUnit;
+class BattleAction;
 class Mod;
 class State;
 class ItemContainer;
@@ -166,6 +167,9 @@ private:
 	// A5: per-mission fire-support budget (set at battle generation; -1 = unlimited / no supportBudget section).
 	int _supportAirRemaining = -1;
 	int _supportArtilleryRemaining = -1;
+
+	// A9/A10: battle-wide radio command quota (set at battle generation from carried items).
+	int _commandRemaining = 0;
 	bool _supportAlienSympathizer = false;
 	std::string _supportCountry;
 	int _supportFunding = 0;
@@ -728,6 +732,15 @@ public:
 	void addSpotArea(const SpotArea& area);
 	/// Tick spot area countdown at the player-turn transition; removes expired areas.
 	void processSpotAreas();
+
+	// A9/A10: radio command actions.
+	/// The highest-ranked living player soldier equipped with a command radio (0 = none).
+	BattleUnit *getCommandLeader() const;
+	/// Issue a cover/assault command: quota + TU check, then apply the effect to all player units.
+	/// Returns false with a localized reason in msg when refused.
+	bool issueCommand(BattleAction *action, std::string &msg);
+	int getCommandRemaining() const { return _commandRemaining; }
+	void setCommandRemaining(int n) { _commandRemaining = n < 0 ? 0 : n; }
 
 	// A5: per-mission fire-support budget access (-1 = unlimited).
 	int getSupportAirRemaining() const { return _supportAirRemaining; }

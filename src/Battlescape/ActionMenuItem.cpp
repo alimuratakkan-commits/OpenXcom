@@ -66,6 +66,7 @@ ActionMenuItem::ActionMenuItem(int id, Game *game, int x, int y) : InteractiveSu
 	_txtTU->setBig();
 	_txtTU->setHighContrast(true);
 	_txtTU->setColor(actionMenu->color);
+	_normalColor = (Uint8)actionMenu->color; // A9/A10: restore target for setDisabled(false)
 }
 
 /**
@@ -131,6 +132,21 @@ const RuleSkill* ActionMenuItem::getSkill() const
 int ActionMenuItem::getTUs() const
 {
 	return _tu;
+}
+
+/**
+ * A9/A10: grey the entry out. The entry stays visible; the actual refusal
+ * happens in SavedBattleGame::canUseWeapon when the click is processed.
+ */
+void ActionMenuItem::setDisabled(bool disabled)
+{
+	_disabled = disabled;
+	Text *texts[3] = { _txtDescription, _txtAcc, _txtTU };
+	for (Text *t : texts)
+	{
+		t->setHighContrast(!disabled);
+		t->setColor(disabled ? 170 : _normalColor);
+	}
 }
 
 /**

@@ -945,6 +945,23 @@ void BattlescapeGenerator::run()
 	{
 		applyBattleStartEquipment();
 		applySupportBudget();
+		// A9/A10: battle-wide radio command quota = max commandsPerBattle among
+		// command radios actually carried by player units (shared, not per-unit).
+		{
+			int quota = 0;
+			for (BattleUnit *bu : *_save->getUnits())
+			{
+				if (bu->getFaction() != FACTION_PLAYER)
+					continue;
+				for (BattleItem *item : *bu->getInventory())
+				{
+					int cpb = item->getRules()->getCommandAction().commandsPerBattle;
+					if (cpb > quota)
+						quota = cpb;
+				}
+			}
+			_save->setCommandRemaining(quota);
+		}
 	}
 
 	if (!isPreview && _generateFuel)
