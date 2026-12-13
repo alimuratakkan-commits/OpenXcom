@@ -2576,7 +2576,11 @@ void BattlescapeGenerator::applyBattleStartEquipment()
 				}
 			}
 			if (placed)
+			{
 				bi->setXCOMProperty(true);
+				// MUST join the battle item pool or the item vanishes on save/load.
+				_save->getItems()->push_back(bi);
+			}
 			else
 				delete bi;
 			return placed;
