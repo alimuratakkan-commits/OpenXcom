@@ -2553,7 +2553,8 @@ int BattleUnit::getPsiAccuracy(BattleActionAttack::ReadOnly attack)
  * @param item
  * @return firing Accuracy
  */
-int BattleUnit::getFiringAccuracy(BattleActionAttack::ReadOnly attack, const Mod *mod)
+int BattleUnit::getFiringAccuracy(BattleActionAttack::ReadOnly attack, const Mod *mod,
+	Position target, SavedBattleGame *save)
 {
 	auto actionType = attack.type;
 	auto item = attack.weapon_item;
@@ -2607,6 +2608,49 @@ int BattleUnit::getFiringAccuracy(BattleActionAttack::ReadOnly attack, const Mod
 			if (attack.attacker->getRightHandWeapon() != 0 || attack.attacker->getLeftHandWeapon() != 0)
 			{
 				result = result * item->getRules()->getOneHandedPenalty(mod) / 100;
+			}
+		}
+	}
+
+	// A18: sniper-spotter pairing. A sniperWeapon fires with +15% (snap/aimed
+	// only; AUTO never) when a conscious, upright ally stands on one of the 8
+	// adjacent tiles, holds a spotterItem (binoculars) IN HAND, and has line of
+	// sight to the SAME target. Fully passive: no TU, no action from the spotter.
+	if (save && target != Position(-1, -1, -1) && item && item->getRules()->isSniperWeapon() &&
+		(actionType == BA_SNAPSHOT || actionType == BA_AIMEDSHOT))
+	{
+		Tile* targetTile = save->getTile(target);
+		if (targetTile)
+		{
+			const Position up = attack.attacker->getPosition();
+			TileEngine te(save, const_cast<Mod*>(mod));
+			for (int dx = -1; dx <= 1; ++dx)
+			{
+				for (int dy = -1; dy <= 1; ++dy)
+				{
+					if (dx == 0 && dy == 0)
+						continue;
+					Tile* t = save->getTile(Position(up.x + dx, up.y + dy, up.z));
+					if (!t)
+						continue;
+					BattleUnit* spotter = t->getUnit();
+					if (!spotter || spotter == attack.attacker)
+						continue;
+					if (spotter->getFaction() != attack.attacker->getFaction() || spotter->isOut())
+						continue;
+					// (posture kavramı bu fork'ta yok — OXCE 7 diz çökme mekanigini kaldirdi)
+					BattleItem* rh = spotter->getRightHandWeapon();
+					BattleItem* lh = spotter->getLeftHandWeapon();
+					bool glasses = (rh && rh->getRules() && rh->getRules()->isSpotterItem()) ||
+						(lh && lh->getRules() && lh->getRules()->isSpotterItem());
+					if (!glasses)
+						continue;
+					if (te.visible(spotter, targetTile))
+					{
+						result = result * 115 / 100;
+						break;
+					}
+				}
 			}
 		}
 	}

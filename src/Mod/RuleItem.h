@@ -456,6 +456,7 @@ private:
 	std::string _sellActionMessage;
 
 	bool _twoHanded, _blockBothHands, _fixedWeapon, _fixedWeaponShow, _isConsumable, _isFireExtinguisher;
+	bool _sniperWeapon, _spotterItem; // A18: sniper-spotter pairing
 	bool _isAmmoRechargeable;
 	bool _specialUseEmptyHand, _specialUseEmptyHandShow;
 	int _inventoryMoveCostPercent = 100;
@@ -616,6 +617,8 @@ public:
 	int getInventoryMoveCostPercent() const { return _inventoryMoveCostPercent; }
 	/// Gets if the item is two-handed.
 	bool isTwoHanded() const;
+	bool isSniperWeapon() const;
+	bool isSpotterItem() const;
 	/// Gets if the item can only be used by both hands.
 	bool isBlockingBothHands() const;
 	/// Gets if the item is fixed.

@@ -166,7 +166,8 @@ RuleItem::RuleItem(const std::string &type, int listOrder) :
 	_medikitActionName("STR_USE_MEDI_KIT"),
 	_psiAttackName(), _primeActionName("STR_PRIME_GRENADE"), _unprimeActionName(),
 	_primeActionMessage("STR_GRENADE_IS_ACTIVATED"), _unprimeActionMessage("STR_GRENADE_IS_DEACTIVATED"),
-	_twoHanded(false), _blockBothHands(false), _fixedWeapon(false), _fixedWeaponShow(false), _isConsumable(false), _isFireExtinguisher(false), _isAmmoRechargeable(false),
+	_twoHanded(false), _blockBothHands(false), _fixedWeapon(false), _fixedWeaponShow(false), _isConsumable(false), _isFireExtinguisher(false),
+	_sniperWeapon(false), _spotterItem(false), _isAmmoRechargeable(false),
 	_specialUseEmptyHand(false), _specialUseEmptyHandShow(false),
 	_defaultInvSlotX(0), _defaultInvSlotY(0), _waypoints(0), _invWidth(1), _invHeight(1),
 	_painKiller(0), _heal(0), _stimulant(0), _medikitType(BMT_NORMAL), _medikitTargetSelf(false), _medikitTargetImmune(false), _medikitTargetMatrix(63),
@@ -558,6 +559,8 @@ void RuleItem::load(const YAML::YamlNodeReader& node, Mod *mod, const ModScript&
 
 	reader.tryRead("specialChance", _specialChance);
 	reader.tryRead("twoHanded", _twoHanded);
+	reader.tryRead("sniperWeapon", _sniperWeapon);
+	reader.tryRead("spotterItem", _spotterItem);
 	reader.tryRead("blockBothHands", _blockBothHands);
 	reader.tryRead("waypoints", _waypoints);
 	reader.tryRead("fixedWeapon", _fixedWeapon);
@@ -1130,6 +1133,16 @@ int RuleItem::getSpecialIconSprite() const
 bool RuleItem::isTwoHanded() const
 {
 	return _twoHanded;
+}
+
+bool RuleItem::isSniperWeapon() const
+{
+	return _sniperWeapon;
+}
+
+bool RuleItem::isSpotterItem() const
+{
+	return _spotterItem;
 }
 
 /**

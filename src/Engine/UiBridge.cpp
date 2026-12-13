@@ -1260,6 +1260,36 @@ void UiBridge::handle(Game* game, const std::string& line)
 		return;
 	}
 
+	if (line.rfind("sniper", 0) == 0)
+	{
+		// A18 test hook: firing accuracy of the selected unit's held weapon at the
+		// given target, with and without the spotter bonus applied (deterministic).
+		SavedBattleGame* save = game->getSavedGame() ? game->getSavedGame()->getSavedBattle() : nullptr;
+		if (!save) { _out += "not in battlescape\n"; return; }
+		BattleUnit* u = save->getSelectedUnit();
+		if (!u) { _out += "no selected unit\n"; return; }
+		BattleItem* weapon = u->getRightHandWeapon();
+		if (!weapon || !weapon->getRules() || weapon->getRules()->getBattleType() != BT_FIREARM)
+			weapon = u->getLeftHandWeapon();
+		if (!weapon || !weapon->getRules()) { _out += "no weapon in hand\n"; return; }
+		int x = 0, y = 0, z = 0;
+		if (sscanf(line.c_str(), "sniper %d %d %d", &x, &y, &z) != 3) { _out += "usage: sniper <x> <y> <z>\n"; return; }
+		Position target(x, y, z);
+		int aimedWith = BattleUnit::getFiringAccuracy(BattleActionAttack::GetBeforeShoot(BA_AIMEDSHOT, u, weapon), game->getMod(), target, save);
+		int aimedBase = BattleUnit::getFiringAccuracy(BattleActionAttack::GetBeforeShoot(BA_AIMEDSHOT, u, weapon), game->getMod());
+		int snapWith = BattleUnit::getFiringAccuracy(BattleActionAttack::GetBeforeShoot(BA_SNAPSHOT, u, weapon), game->getMod(), target, save);
+		int snapBase = BattleUnit::getFiringAccuracy(BattleActionAttack::GetBeforeShoot(BA_SNAPSHOT, u, weapon), game->getMod());
+		int autoWith = BattleUnit::getFiringAccuracy(BattleActionAttack::GetBeforeShoot(BA_AUTOSHOT, u, weapon), game->getMod(), target, save);
+		int autoBase = BattleUnit::getFiringAccuracy(BattleActionAttack::GetBeforeShoot(BA_AUTOSHOT, u, weapon), game->getMod());
+		_out += std::string("{\"battleType\":") + std::to_string(weapon->getRules()->getBattleType())
+			+ ",\"sniperWeapon\":" + (weapon->getRules()->isSniperWeapon() ? "1" : "0")
+			+ ",\"spotterActive\":" + (aimedWith > aimedBase ? "1" : "0")
+			+ ",\"aimedBase\":" + std::to_string(aimedBase) + ",\"aimedWith\":" + std::to_string(aimedWith)
+			+ ",\"snapBase\":" + std::to_string(snapBase) + ",\"snapWith\":" + std::to_string(snapWith)
+			+ ",\"autoBase\":" + std::to_string(autoBase) + ",\"autoWith\":" + std::to_string(autoWith) + "}\n";
+		return;
+	}
+
 	if (line.compare(0, 7, "command") == 0)
 	{
 		// A9/A10: radio command. "command" / "command status" -> quota + leader id.
