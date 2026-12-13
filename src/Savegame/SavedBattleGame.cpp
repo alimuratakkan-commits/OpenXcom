@@ -1861,8 +1861,14 @@ bool SavedBattleGame::issueCommand(BattleAction *action, std::string &msg)
 			bu->setTimeUnits(bu->getTimeUnits() + ca.tuBonus);
 		}
 	}
-	msg = cover ? (ca.coverMessage.empty() ? "STR_CMD_COVER_MSG" : ca.coverMessage)
-				: (ca.assaultMessage.empty() ? "STR_CMD_ASSAULT_MSG" : ca.assaultMessage);
+	auto pickMsg = [](const std::vector<std::string>& pool, const char* fallback) -> std::string
+	{
+		if (pool.empty())
+			return fallback;
+		return pool[RNG::generate(0, (int)pool.size() - 1)];
+	};
+	msg = cover ? pickMsg(ca.coverMessage, "STR_CMD_COVER_MSG")
+		: pickMsg(ca.assaultMessage, "STR_CMD_ASSAULT_MSG");
 	return true;
 }
 

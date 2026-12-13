@@ -114,8 +114,8 @@ struct CommandAction
 	int tuBonus = 25;          // A10: TU granted to every player unit (clamped to max)
 	std::string coverAction;   // menu label for BA_COMMAND_COVER
 	std::string assaultAction; // menu label for BA_COMMAND_ASSAULT
-	std::string coverMessage;  // toast shown when cover is issued
-	std::string assaultMessage;// toast shown when assault is issued
+	std::vector<std::string> coverMessage;   // toasts shown when cover is issued (one picked at random)
+	std::vector<std::string> assaultMessage; // toasts shown when assault is issued (one picked at random)
 	std::string rejectMessage; // toast when the quota is spent
 };
 class SavedGame;

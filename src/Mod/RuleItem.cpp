@@ -674,8 +674,29 @@ void RuleItem::load(const YAML::YamlNodeReader& node, Mod *mod, const ModScript&
 		_commandAction.tuBonus = ca["tuBonus"].readVal<int>(25);
 		_commandAction.coverAction = ca["coverAction"].readVal<std::string>("");
 		_commandAction.assaultAction = ca["assaultAction"].readVal<std::string>("");
-		_commandAction.coverMessage = ca["coverMessage"].readVal<std::string>("");
-		_commandAction.assaultMessage = ca["assaultMessage"].readVal<std::string>("");
+		// message fields accept a single string OR a list of strings (rotation pool).
+		auto readMsgList = [](const YAML::YamlNodeReader& node) -> std::vector<std::string>
+		{
+			std::vector<std::string> out;
+			if (!node)
+				return out;
+			if (node.childrenCount() > 0)
+			{
+				for (const auto& n : node.children())
+				{
+					std::string s = n.readVal<std::string>("");
+					if (!s.empty()) out.push_back(s);
+				}
+			}
+			else
+			{
+				std::string s = node.readVal<std::string>("");
+				if (!s.empty()) out.push_back(s);
+			}
+			return out;
+		};
+		_commandAction.coverMessage = readMsgList(ca["coverMessage"]);
+		_commandAction.assaultMessage = readMsgList(ca["assaultMessage"]);
 		_commandAction.rejectMessage = ca["rejectMessage"].readVal<std::string>("");
 		if (_commandAction.commandsPerBattle < 0) _commandAction.commandsPerBattle = 0;
 	}
