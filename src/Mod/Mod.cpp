@@ -3557,6 +3557,8 @@ void Mod::loadFile(const FileMap::FileRecord &filerec, ModScript &parsers)
 			_supportBudget.alienSoundLaunch = ruleReader["alienSoundLaunch"].readVal<int>();
 		if (ruleReader["alienSoundIncoming"])
 			_supportBudget.alienSoundIncoming = ruleReader["alienSoundIncoming"].readVal<int>();
+		if (ruleReader["battleModeAirShots"])
+			_supportBudget.battleModeAirShots = ruleReader["battleModeAirShots"].readVal<int>();
 		_hasSupportBudget = true;
 	}
 

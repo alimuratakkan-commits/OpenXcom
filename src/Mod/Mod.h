@@ -169,6 +169,7 @@ public:
 		int artilleryShotsPerFunding = 100000;
 		int artilleryShotsCap = 5;
 		bool requirePact = true;
+		int battleModeAirShots = 0;     // A7: air strikes per battle when no host country (skirmish)
 		int alienSympathizerMaxFunding = 100000;
 		// A6: hostile fire support in alien-sympathizer countries.
 		int alienArtilleryShots = 0;      // enemy artillery rounds per battle (0 = none)

@@ -2616,6 +2616,22 @@ void BattlescapeGenerator::applySupportBudget()
 
 	SavedGame* ss = _game->getSavedGame();
 
+	// Host country of the battle: mission site first, deployed craft as fallback.
+	Country* country = 0;
+	if (_mission)
+		country = ss->locateCountry(*_mission);
+	else if (_craft)
+		country = ss->locateCountry(*_craft);
+
+	// A7: no host country -> artillery unlimited, air = battleModeAirShots (skirmish / New Battle)
+	if (!country)
+	{
+		_save->setSupportAirRemaining(rules->battleModeAirShots);
+		_save->setSupportArtilleryRemaining(-1);
+		_save->setSupportBudgetInfo(std::string(), 0, false, false);
+		return;
+	}
+
 	// Air: count interceptor crafts parked in bases (in-flight ones are not available to re-task).
 	int air = 0;
 	for (Base* base : *ss->getBases())
@@ -2632,13 +2648,6 @@ void BattlescapeGenerator::applySupportBudget()
 			}
 		}
 	}
-
-	// Host country of the battle: mission site first, deployed craft as fallback.
-	Country* country = 0;
-	if (_mission)
-		country = ss->locateCountry(*_mission);
-	else if (_craft)
-		country = ss->locateCountry(*_craft);
 
 	bool pact = country && country->getPact();
 	int funding = 0;
