@@ -31,7 +31,7 @@
 namespace OpenXcom
 {
 
-enum BattleType { BT_NONE, BT_FIREARM, BT_AMMO, BT_MELEE, BT_GRENADE, BT_PROXIMITYGRENADE, BT_MEDIKIT, BT_SCANNER, BT_MINDPROBE, BT_PSIAMP, BT_FLARE, BT_CORPSE, BT_CALLSTRIKE, BT_SPOT };
+enum BattleType { BT_NONE, BT_FIREARM, BT_AMMO, BT_MELEE, BT_GRENADE, BT_PROXIMITYGRENADE, BT_MEDIKIT, BT_SCANNER, BT_MINDPROBE, BT_PSIAMP, BT_FLARE, BT_CORPSE, BT_CALLSTRIKE, BT_SPOT, BT_PSIJAMMER };
 enum BattleFuseType { BFT_NONE = -3, BFT_INSTANT = -2, BFT_SET = -1, BFT_FIX_MIN = 0, BFT_FIX_MAX = 64 };
 enum BattleMediKitType { BMT_NORMAL = 0, BMT_HEAL = 1, BMT_STIMULANT = 2, BMT_PAINKILLER = 3 };
 enum BattleMediKitAction { BMA_HEAL = 1, BMA_STIMULANT = 2, BMA_PAINKILLER = 4 };
@@ -91,6 +91,9 @@ enum BattleActionType : Uint8
 	// A9/A10: radio command actions (take cover / assault).
 	BA_COMMAND_COVER = 22,
 	BA_COMMAND_ASSAULT = 23,
+
+	// A8: psi-jammer flare action.
+	BA_PSIJAMMER = 24,
 };
 
 enum class BattleActionOrigin { CENTRE = 0, LEFT, RIGHT }; // Used for off-centre shooting.
@@ -117,6 +120,18 @@ struct CommandAction
 	std::vector<std::string> coverMessage;   // toasts shown when cover is issued (one picked at random)
 	std::vector<std::string> assaultMessage; // toasts shown when assault is issued (one picked at random)
 	std::string rejectMessage; // toast when the quota is spent
+};
+
+// A8: psi-jammer flare: parameters of the effect applied on landing.
+struct PsiJammerAction
+{
+	int tuUse = 0;          // TU cost; 0 = item has no psi-jammer action (uses standard throw cost)
+	int radius = 0;         // Chebyshev radius around the landing tile (0 = disabled)
+	int duration = 1;       // turns the illumination mask stays active (ticks at player-turn start)
+	int panicChance = 0;    // probability (0-100) to panic affected aliens
+	int berserkChance = 0;  // probability (0-100) to berserk affected aliens
+	int confusionChance = 0;// probability (0-100) to confuse affected aliens (friendly fire)
+	std::vector<std::string> affectedRaces; // list of alien races affected (empty = all psi-capable)
 };
 class SavedGame;
 class Base;
@@ -507,6 +522,7 @@ private:
 	std::string _strikeWeapon; // A4: payload item type used for the explosion (empty = default)
 	SpotAction _spotAction; // F9: BT_SPOT items (tuUse 0 = no spot action)
 	CommandAction _commandAction; // A9/A10: radio command items (commandsPerBattle 0 = none)
+	PsiJammerAction _psiJammerAction; // A8: BT_PSIJAMMER items (tuUse 0 = no psi-jammer action)
 	std::string _callStrikeActionName; // BT_CALLSTRIKE action menu entry name
 	std::string _callStrikeMessage; // A5b: on-screen confirm text key; "%d" replaced with ETA in turns
 	int _callSoundLaunch = -1; // A5c: sound played when the strike call is committed (Mod::NO_SOUND = -1)
@@ -1052,6 +1068,7 @@ public:
 	const std::string& getStrikeWeapon() const { return _strikeWeapon; }
 	const SpotAction& getSpotAction() const { return _spotAction; }
 	const CommandAction& getCommandAction() const { return _commandAction; }
+	const PsiJammerAction& getPsiJammerAction() const { return _psiJammerAction; }
 	const std::string& getCallStrikeMessage() const { return _callStrikeMessage; }
 	int getCallSoundLaunch() const { return _callSoundLaunch; }
 	int getCallSoundIncoming() const { return _callSoundIncoming; }

@@ -667,8 +667,34 @@ void RuleItem::load(const YAML::YamlNodeReader& node, Mod *mod, const ModScript&
 		_spotAction.duration = sa["duration"].readVal<int>(1);
 		if (_spotAction.radius < 0) _spotAction.radius = 0;
 		if (_spotAction.duration < 1) _spotAction.duration = 1;
-	}
-	// A9/A10: commandAction block for radio command items (quota 0 = no command action).
+		}
+		// A8: psi-jammer flare: psiJammerAction block for BT_PSIJAMMER items (tuUse 0 = no psi-jammer action).
+		if (reader["psiJammerAction"])
+		{
+			const YAML::YamlNodeReader& pja = reader["psiJammerAction"];
+			_psiJammerAction.tuUse = pja["tuUse"].readVal<int>(0);
+			_psiJammerAction.radius = pja["radius"].readVal<int>(0);
+			_psiJammerAction.duration = pja["duration"].readVal<int>(1);
+			_psiJammerAction.panicChance = pja["panicChance"].readVal<int>(0);
+			_psiJammerAction.berserkChance = pja["berserkChance"].readVal<int>(0);
+			_psiJammerAction.confusionChance = pja["confusionChance"].readVal<int>(0);
+			if (_psiJammerAction.radius < 0) _psiJammerAction.radius = 0;
+			if (_psiJammerAction.duration < 1) _psiJammerAction.duration = 1;
+			if (_psiJammerAction.panicChance < 0) _psiJammerAction.panicChance = 0;
+			if (_psiJammerAction.panicChance > 100) _psiJammerAction.panicChance = 100;
+			if (_psiJammerAction.berserkChance < 0) _psiJammerAction.berserkChance = 0;
+			if (_psiJammerAction.berserkChance > 100) _psiJammerAction.berserkChance = 100;
+			if (_psiJammerAction.confusionChance < 0) _psiJammerAction.confusionChance = 0;
+			if (_psiJammerAction.confusionChance > 100) _psiJammerAction.confusionChance = 100;
+			if (pja["affectedRaces"])
+			{
+				for (const auto& raceReader : pja["affectedRaces"].children())
+				{
+					_psiJammerAction.affectedRaces.push_back(raceReader.readVal<std::string>(""));
+				}
+			}
+		}
+		// A9/A10: commandAction block for radio command items (quota 0 = no command action).
 	if (reader["commandAction"])
 	{
 		const YAML::YamlNodeReader& ca = reader["commandAction"];
@@ -3031,6 +3057,9 @@ void RuleItem::ScriptRegister(ScriptParserBase* parser)
 	ri.addCustomConst("BT_PSIAMP", BT_PSIAMP);
 	ri.addCustomConst("BT_FLARE", BT_FLARE);
 	ri.addCustomConst("BT_CORPSE", BT_CORPSE);
+	ri.addCustomConst("BT_CALLSTRIKE", BT_CALLSTRIKE);
+	ri.addCustomConst("BT_SPOT", BT_SPOT);
+	ri.addCustomConst("BT_PSIJAMMER", BT_PSIJAMMER);
 
 	ri.add<&getTypeScript>("getType");
 
