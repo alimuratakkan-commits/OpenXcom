@@ -40,6 +40,8 @@
 #include "../Mod/RuleItem.h"
 #include "../Mod/RuleInventory.h"
 #include "../Mod/Mod.h"
+#include "../Mod/Armor.h"
+#include "../Savegame/Soldier.h"
 
 #include <SDL.h>
 #include <cstdio>
@@ -1173,6 +1175,84 @@ void UiBridge::handle(Game* game, const std::string& line)
 		return;
 	}
 
+	if (line == "vis")
+	{
+		// T27/F3 verification dump: night shade + per-unit view/camo/kneel values.
+		BattlescapeGame* bg = topBattleGame(game);
+		if (!bg) { _out += "not in battlescape\n"; return; }
+		SavedBattleGame* save = game->getSavedGame()->getSavedBattle();
+		if (!save) { _out += "err: no battle\n"; return; }
+		Mod* mod = game->getMod();
+		char buf[512];
+		std::snprintf(buf, sizeof(buf), "{\"e\":\"vis\",\"shade\":%d,\"darkThr\":%d,\"kneelGlob\":%d}",
+			save->getGlobalShade(), mod->getMaxDarknessToSeeUnits(), mod->getKneelBonusGlobal());
+		_out += buf; _out += "\n";
+		std::vector<BattleUnit*> players, hostiles;
+		for (BattleUnit* bu : *save->getUnits())
+		{
+			if (bu->getFaction() == FACTION_PLAYER) players.push_back(bu);
+			else if (bu->getFaction() == FACTION_HOSTILE) hostiles.push_back(bu);
+		}
+		for (BattleUnit* bu : players)
+		{
+			const Armor* ar = bu->getArmor();
+			BattleItem* w = bu->getRightHandWeapon();
+			if (!w) w = bu->getLeftHandWeapon();
+			int kb = w ? w->getRules()->getKneelBonus(mod) : -1;
+			int acc = (w && w->getRules()->getBattleType() == BT_FIREARM) ? w->getRules()->getAccuracySnap() : -1;
+			std::snprintf(buf, sizeof(buf),
+				"{\"e\":\"visu\",\"id\":%d,\"armor\":\"%s\",\"viewDark\":%d,\"viewDay\":%d,"
+				"\"camoDay\":%d,\"camoDark\":%d,\"sneak\":%d,\"kneel\":%d,\"kneelBonus\":%d,\"accSnap\":%d}",
+				bu->getId(), ar->getType().c_str(),
+				bu->getMaxViewDistanceAtDark(0), bu->getMaxViewDistanceAtDay(0),
+				ar->getCamouflageAtDay(), ar->getCamouflageAtDark(),
+				ar->allowsSneaking(bu->isSmallUnit()) ? 1 : 0,
+				bu->isKneeled() ? 1 : 0, kb, acc);
+			_out += buf; _out += "\n";
+		}
+		for (BattleUnit* bu : hostiles)
+		{
+			std::snprintf(buf, sizeof(buf), "{\"e\":\"visu\",\"id\":%d,\"hostile\":1,\"armor\":\"%s\",\"viewDark\":%d",
+				bu->getId(), bu->getArmor()->getType().c_str(), bu->getMaxViewDistanceAtDark(0));
+			_out += buf;
+			_out += ",\"vsPlayer\":[";
+			for (size_t i = 0; i < players.size(); ++i)
+			{
+				if (i) _out += ",";
+				_out += std::to_string(players[i]->getId()) + ":" + std::to_string(bu->getMaxViewDistanceAtDark(players[i]));
+			}
+			_out += "]}\n";
+		}
+		return;
+	}
+
+	if (line.compare(0, 9, "setarmor ") == 0)
+	{
+		// T27 test helper: geoscape soldier armor swap (battle armor is fixed at
+		// battle start, so this must run BEFORE newbattle). -1 = all soldiers.
+		int soldierId = 0;
+		char armorBuf[64] = {0};
+		if (std::sscanf(line.c_str(), "setarmor %d %63s", &soldierId, armorBuf) != 2)
+		{ _out += "err: usage setarmor <soldierId|-1> <armorRuleName>\n"; return; }
+		Armor* ar = game->getMod()->getArmor(std::string(armorBuf), false);
+		if (!ar) { _out += "err: no such armor: " + std::string(armorBuf) + "\n"; return; }
+		int n = 0;
+		for (Base* base : *game->getSavedGame()->getBases())
+		{
+			for (Soldier* s : *base->getSoldiers())
+			{
+				if (soldierId == -1 || s->getId() == soldierId)
+				{
+					s->setArmor(ar, false);
+					++n;
+				}
+			}
+		}
+		if (!n) { _out += "err: no matching soldier\n"; return; }
+		_out += "ok soldiers=" + std::to_string(n) + " armor=" + ar->getType() + "\n";
+		return;
+	}
+
 	if (line.compare(0, 7, "explode") == 0)
 	{
 		// A1 fire-support primitive: trigger an explosion at a tile (default HE grenade).
@@ -1648,7 +1728,16 @@ void UiBridge::handle(Game* game, const std::string& line)
 			_out += "ok: difficulty " + std::to_string(idx) + "\n";
 			return;
 		}
-		_out += "err: usage newbattle missions | mission <name> | difficulty <0-4>\n";
+		if (rest.compare(0, 6, "armor ") == 0)
+		{
+			// T27: override generated soldiers' armor rule (empty name resets).
+			std::string name = rest.substr(6);
+			while (!name.empty() && name[name.size()-1] == ' ') name.erase(name.size()-1, 1);
+			nb->setArmorOverride(name);
+			_out += "ok: armorOverride=" + (name.empty() ? std::string("<default>") : name) + "\n";
+			return;
+		}
+		_out += "err: usage newbattle missions | mission <name> | difficulty <0-4> | armor <armorRule|''>\n";
 		return;
 	}
 

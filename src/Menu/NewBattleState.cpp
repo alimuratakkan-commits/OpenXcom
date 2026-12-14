@@ -22,6 +22,7 @@
 #include "../Engine/Yaml.h"
 #include "../Engine/Game.h"
 #include "../Mod/Mod.h"
+#include "../Mod/Armor.h"
 #include "../Mod/RuleItem.h"
 #include "../Engine/LocalizedText.h"
 #include "../Interface/TextButton.h"
@@ -635,6 +636,22 @@ void NewBattleState::initSave()
  */
 void NewBattleState::btnOkClick(Action *)
 {
+	// T27 agent bridge: swap ALL geoscape soldiers' armor rule right before the
+	// battle starts (covers both initSave-generated and battle.cfg-loaded squads).
+	if (!_armorOverride.empty())
+	{
+		Armor* ov = _game->getMod()->getArmor(_armorOverride, false);
+		if (ov)
+		{
+			for (Base* b : *_game->getSavedGame()->getBases())
+			{
+				for (Soldier* s : *b->getSoldiers())
+				{
+					s->setArmor(ov, false);
+				}
+			}
+		}
+	}
 	if (_craft)
 	{
 		// just in case somebody manually edited battle.cfg

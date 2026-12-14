@@ -70,6 +70,7 @@ private:
 	bool _depthVisible, _globeTextureVisible;
 	size_t _selectedGlobeTexture;
 	std::vector<size_t> _filtered;
+	std::string _armorOverride;
 
 	static const int TFTD_DEPLOYMENTS = 22;
 	void fillList(NewBattleSelectType selectType, bool isRightClick);
@@ -79,6 +80,8 @@ public:
 	bool setMissionByName(const std::string& name);
 	bool setMissionByIndex(size_t idx);
 	void setDifficultyIndex(size_t idx);
+	// T27: override generated quick-battle soldiers' armor rule (empty = default).
+	void setArmorOverride(const std::string& armor) { _armorOverride = armor; }
 	const std::vector<std::string>& getMissionTypes() const { return _missionTypes; }
 	/// Creates the New Battle state.
 	NewBattleState();
