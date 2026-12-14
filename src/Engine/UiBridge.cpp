@@ -1202,12 +1202,14 @@ void UiBridge::handle(Game* game, const std::string& line)
 			int acc = (w && w->getRules()->getBattleType() == BT_FIREARM) ? w->getRules()->getAccuracySnap() : -1;
 			std::snprintf(buf, sizeof(buf),
 				"{\"e\":\"visu\",\"id\":%d,\"armor\":\"%s\",\"viewDark\":%d,\"viewDay\":%d,"
-				"\"camoDay\":%d,\"camoDark\":%d,\"sneak\":%d,\"kneel\":%d,\"kneelBonus\":%d,\"accSnap\":%d}",
+				"\"camoDay\":%d,\"camoDark\":%d,\"sneak\":%d,\"kneel\":%d,\"kneelBonus\":%d,\"accSnap\":%d,"
+				"\"psiDef\":%d,\"fearImm\":%d}",
 				bu->getId(), ar->getType().c_str(),
 				bu->getMaxViewDistanceAtDark(0), bu->getMaxViewDistanceAtDay(0),
 				ar->getCamouflageAtDay(), ar->getCamouflageAtDark(),
 				ar->allowsSneaking(bu->isSmallUnit()) ? 1 : 0,
-				bu->isKneeled() ? 1 : 0, kb, acc);
+				bu->isKneeled() ? 1 : 0, kb, acc,
+				ar->getPsiDefence(bu), ar->getFearImmune() ? 1 : 0);
 			_out += buf; _out += "\n";
 		}
 		for (BattleUnit* bu : hostiles)
@@ -1222,6 +1224,15 @@ void UiBridge::handle(Game* game, const std::string& line)
 				_out += std::to_string(players[i]->getId()) + ":" + std::to_string(bu->getMaxViewDistanceAtDark(players[i]));
 			}
 			_out += "]}\n";
+			// T28: psi attack strength of this hostile (psi amp item) for the
+			// psiAttackCalculate arithmetic proof (attackStrength vs 30+psiDef).
+			if (BattleItem* pa = bu->getUtilityWeapon(BT_PSIAMP))
+			{
+				std::snprintf(buf, sizeof(buf),
+					"{\"e\":\"psiw\",\"id\":%d,\"panic\":%d,\"mind\":%d}",
+					bu->getId(), pa->getRules()->getAccuracyPanic(), pa->getRules()->getAccuracyMind());
+				_out += buf; _out += "\n";
+			}
 		}
 		return;
 	}
