@@ -398,6 +398,28 @@ bool NewBattleState::setMissionByIndex(size_t idx)
 	return true;
 }
 
+/// Agent bridge (T28): pick craft by ruleset name (case/space/underscore-insensitive).
+bool NewBattleState::setCraftByName(const std::string& name)
+{
+	auto norm = [](std::string s)
+	{
+		for (char& c : s) c = (char)std::tolower((unsigned char)c);
+		s.erase(std::remove_if(s.begin(), s.end(), [](char c){ return c == ' ' || c == '_'; }), s.end());
+		return s;
+	};
+	const std::string w = norm(name);
+	for (size_t i = 0; i < _crafts.size(); ++i)
+	{
+		if (norm(_crafts[i]) == w ||
+			norm(_game->getLanguage()->getString(_crafts[i])) == w)
+		{
+			_cbxCraft->setSelected(i);
+			return true;
+		}
+	}
+	return false;
+}
+
 /// Agent bridge: set difficulty combobox (0=Beginner .. 4=Superhuman).
 void NewBattleState::setDifficultyIndex(size_t idx)
 {
@@ -481,6 +503,15 @@ void NewBattleState::load(const std::string &filename)
 				else
 				{
 					_craft = base->getCrafts()->front();
+					// T28 bridge: battle.cfg carries the previously saved craft;
+					// honor the combo selection (e.g. 3-man Ghost Inserter) and
+					// trim the crew through the new capacity constraints.
+					std::string want = _crafts[_cbxCraft->getSelected()];
+					if (_craft->getRules()->getType() != want)
+					{
+						_craft->changeRules(_game->getMod()->getCraft(want));
+						revalidateCraftCrew();
+					}
 				}
 
 				_game->setSavedGame(save);
@@ -851,7 +882,15 @@ void NewBattleState::cbxMissionChange(Action *)
 void NewBattleState::cbxCraftChange(Action *)
 {
 	_craft->changeRules(_game->getMod()->getCraft(_crafts[_cbxCraft->getSelected()]));
+	revalidateCraftCrew();
 
+	// FIXME? HWPs can still violate the constraints (e.g. when switching from Avenger to Lightning)
+}
+
+/// Re-assigns the craft's crew through the new rules' capacity constraints
+/// (T28: also used by btnOkClick's battle.cfg path, which bypasses the combo).
+void NewBattleState::revalidateCraftCrew()
+{
 	int count = 0;
 	Craft* tmpCraft = new Craft(_craft->getRules(), _craft->getBase(), 0);
 
@@ -886,8 +925,6 @@ void NewBattleState::cbxCraftChange(Action *)
 		}
 	}
 	delete tmpCraft;
-
-	// FIXME? HWPs can still violate the constraints (e.g. when switching from Avenger to Lightning)
 }
 
 /**

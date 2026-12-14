@@ -1748,7 +1748,23 @@ void UiBridge::handle(Game* game, const std::string& line)
 			_out += "ok: armorOverride=" + (name.empty() ? std::string("<default>") : name) + "\n";
 			return;
 		}
-		_out += "err: usage newbattle missions | mission <name> | difficulty <0-4> | armor <armorRule|''>\n";
+		if (rest == "crafts")
+		{
+			const std::vector<std::string>& ct = nb->getCraftTypes();
+			for (size_t i = 0; i < ct.size(); ++i)
+				_out += std::to_string(i) + " " + ct[i] + " | soldiers=" +
+					std::to_string(game->getMod()->getCraft(ct[i])->getMaxSoldiers()) + "\n";
+			return;
+		}
+		if (rest.compare(0, 6, "craft ") == 0)
+		{
+			// T28: pick quick-battle craft (elite small-team inserters).
+			std::string name = rest.substr(6);
+			while (!name.empty() && name[name.size()-1] == ' ') name.erase(name.size()-1, 1);
+			_out += nb->setCraftByName(name) ? ("ok: " + name + "\n") : ("err: no such craft: " + name + "\n");
+			return;
+		}
+		_out += "err: usage newbattle missions | mission <name> | difficulty <0-4> | armor <armorRule|''> | crafts | craft <name>\n";
 		return;
 	}
 

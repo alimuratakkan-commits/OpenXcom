@@ -78,6 +78,8 @@ private:
 public:
 	// Agent bridge: programmatic mission setup (avoids pixel-clicking comboboxes).
 	bool setMissionByName(const std::string& name);
+	bool setCraftByName(const std::string& name);
+	const std::vector<std::string>& getCraftTypes() const { return _crafts; }
 	bool setMissionByIndex(size_t idx);
 	void setDifficultyIndex(size_t idx);
 	// T27: override generated quick-battle soldiers' armor rule (empty = default).
@@ -109,6 +111,7 @@ public:
 	void cbxMissionChange(Action *action);
 	/// Handler for changing the Craft combobox.
 	void cbxCraftChange(Action *action);
+	void revalidateCraftCrew();
 	/// Updates the depth slider accordingly when terrain selection changes.
 	void cbxTerrainChange(Action *action);
 	/// Handler for clicking the Mission... button.
