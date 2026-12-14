@@ -23,6 +23,7 @@
 #include "../Savegame/Node.h"
 #include "../Savegame/BattleUnit.h"
 #include "../Battlescape/BattlescapeState.h"
+#include "../Battlescape/AbortMissionState.h"
 #include "../Battlescape/InventoryState.h"
 #include "../Battlescape/BattlescapeGame.h"
 #include "../Battlescape/InfoboxOKState.h"
@@ -1194,6 +1195,105 @@ void UiBridge::handle(Game* game, const std::string& line)
 					r.first, p.first, p.second);
 				_out += buf;
 			}
+		return;
+	}
+
+	if (line.compare(0, 3, "tp ") == 0)
+	{
+		// TEST-ONLY bridge helper (extraction-chain verification): hard-move a
+		// unit to x,y,z if the tile is free and has floor. Not a game feature.
+		int id = 0, x = 0, y = 0, z = 0;
+		if (std::sscanf(line.c_str(), "tp %d %d %d %d", &id, &x, &y, &z) != 4)
+		{
+			_out += "err: usage tp <id> <x> <y> <z>\n";
+			return;
+		}
+		BattlescapeGame* bg = topBattleGame(game);
+		if (!bg) { _out += "not in battlescape\n"; return; }
+		SavedBattleGame* save = game->getSavedGame()->getSavedBattle();
+		// NOTE: BattleUnit::getId() is the GEOSCAPE soldier id, not the vector
+		// index — find the unit by id, do not index the vector.
+		BattleUnit* u = 0;
+		if (save)
+			for (size_t i = 0; i < save->getUnits()->size() && !u; ++i)
+				if ((*save->getUnits())[i]->getId() == id) u = (*save->getUnits())[i];
+		if (!u) { _out += "err: no unit\n"; return; }
+		Tile* from = save->getTile(u->getPosition());
+		Tile* to = save->getTile(Position(x, y, z));
+		if (!to || !to->getMapData(O_FLOOR) || to->getUnit())
+		{
+			_out += "err: dest blocked/no floor\n";
+			return;
+		}
+		if (from) from->setUnit(0);
+		to->setUnit(u);
+		u->setTile(to, save); // also updates _tile — isInExitArea reads _tile!
+		u->setPosition(Position(x, y, z), false);
+		_out += "ok\n";
+		return;
+	}
+
+	if (line.compare(0, 5, "kill ") == 0)
+	{
+		// TEST-ONLY bridge helper (extraction-chain verification): drop a unit's
+		// HP to 0; it dies on its next think tick like any combat kill. Not a game feature.
+		int id = 0;
+		if (std::sscanf(line.c_str(), "kill %d", &id) != 1)
+		{
+			_out += "err: usage kill <id>\n";
+			return;
+		}
+		BattlescapeGame* bg = topBattleGame(game);
+		if (!bg) { _out += "not in battlescape\n"; return; }
+		SavedBattleGame* save = game->getSavedGame()->getSavedBattle();
+		BattleUnit* u = 0;
+		if (save)
+			for (size_t i = 0; i < save->getUnits()->size() && !u; ++i)
+				if ((*save->getUnits())[i]->getId() == id) u = (*save->getUnits())[i];
+		if (!u) { _out += "err: no unit\n"; return; }
+		BattleActionAttack atk{};
+		u->damage(Position(0, 0, 0), 100, game->getMod()->getDamageType(DT_HE), save, atk);
+		_out += "ok\n";
+		return;
+	}
+
+	if (line == "abort")
+	{
+		// T28d: open the AbortMissionState ("Leave map") dialog natively,
+		// exactly as the sidebar exit button does.
+		BattlescapeState* bs = topBattle(game);
+		if (!bs) { _out += "not in battlescape\n"; return; }
+		SavedBattleGame* save = game->getSavedGame()->getSavedBattle();
+		if (!save) { _out += "err: no battle\n"; return; }
+		game->pushState(new AbortMissionState(save, bs));
+		_out += "ok\n";
+		return;
+	}
+
+	if (line == "exits")
+	{
+		// T28d: extraction-zone dump — every floor tile whose special type is
+		// END_POINT (STT_END_POINT), i.e. tiles that count for isInExitArea.
+		BattlescapeGame* bg = topBattleGame(game);
+		if (!bg) { _out += "not in battlescape\n"; return; }
+		SavedBattleGame* save = game->getSavedGame()->getSavedBattle();
+		if (!save) { _out += "err: no battle\n"; return; }
+		int count = 0;
+		char buf[96];
+		for (int z = 0; z < save->getMapSizeZ(); ++z)
+			for (int y = 0; y < save->getMapSizeY(); ++y)
+				for (int x = 0; x < save->getMapSizeX(); ++x)
+				{
+					Tile* t = save->getTile(Position(x, y, z));
+					if (t && t->getFloorSpecialTileType() == END_POINT)
+					{
+						std::snprintf(buf, sizeof(buf), "{\"e\":\"exit\",\"x\":%d,\"y\":%d,\"z\":%d}\n", x, y, z);
+						_out += buf;
+						++count;
+					}
+				}
+		std::snprintf(buf, sizeof(buf), "{\"e\":\"exit_total\",\"count\":%d}\n", count);
+		_out += buf;
 		return;
 	}
 
