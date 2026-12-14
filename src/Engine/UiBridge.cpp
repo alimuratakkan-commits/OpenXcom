@@ -20,6 +20,7 @@
 #include "../Savegame/MissionSite.h"
 #include "../Savegame/Base.h"
 #include "../Savegame/SavedBattleGame.h"
+#include "../Savegame/Node.h"
 #include "../Savegame/BattleUnit.h"
 #include "../Battlescape/BattlescapeState.h"
 #include "../Battlescape/InventoryState.h"
@@ -1175,6 +1176,27 @@ void UiBridge::handle(Game* game, const std::string& line)
 		return;
 	}
 
+	if (line == "nodes")
+	{
+		// T28c: spawn-node rank histogram (rank:priority counts) for the current map.
+		BattlescapeGame* bg = topBattleGame(game);
+		if (!bg) { _out += "not in battlescape\n"; return; }
+		SavedBattleGame* save = game->getSavedGame()->getSavedBattle();
+		if (!save) { _out += "err: no battle\n"; return; }
+		std::map<int, std::map<int, int>> hist;
+		for (Node* n : *save->getNodes())
+			if (!n->isDummy()) hist[n->getRank()][n->getPriority()]++;
+		for (auto& r : hist)
+			for (auto& p : r.second)
+			{
+				char buf[96];
+				std::snprintf(buf, sizeof(buf), "{\"e\":\"node\",\"rank\":%d,\"prio\":%d,\"count\":%d}\n",
+					r.first, p.first, p.second);
+				_out += buf;
+			}
+		return;
+	}
+
 	if (line == "vis")
 	{
 		// T27/F3 verification dump: night shade + per-unit view/camo/kneel values.
@@ -1187,6 +1209,18 @@ void UiBridge::handle(Game* game, const std::string& line)
 		std::snprintf(buf, sizeof(buf), "{\"e\":\"vis\",\"shade\":%d,\"darkThr\":%d,\"kneelGlob\":%d}",
 			save->getGlobalShade(), mod->getMaxDarknessToSeeUnits(), mod->getKneelBonusGlobal());
 		_out += buf; _out += "\n";
+		// T28c: craft identity dump. NOTE: isInBattlescape is set by
+		// setCraft() for ANY mission, NOT proof of landing — deployment proof
+		// is the spawn pattern (scattered node spawns = !_craftDeployed,
+		// see addXCOMUnit fallback which is unreachable when deployed).
+		if (!game->getSavedGame()->getBases()->empty() &&
+			!game->getSavedGame()->getBases()->front()->getCrafts()->empty())
+		{
+			Craft* mc = game->getSavedGame()->getBases()->front()->getCrafts()->front();
+			std::snprintf(buf, sizeof(buf), "{\"e\":\"craft\",\"type\":\"%s\",\"status\":\"%s\"}",
+				mc->getType().c_str(), mc->getStatus().c_str());
+			_out += buf; _out += "\n";
+		}
 		std::vector<BattleUnit*> players, hostiles;
 		for (BattleUnit* bu : *save->getUnits())
 		{

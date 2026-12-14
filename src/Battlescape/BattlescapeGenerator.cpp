@@ -1508,6 +1508,21 @@ BattleUnit *BattlescapeGenerator::addXCOMUnit(BattleUnit *unit)
 			setCustomCraftInventoryTile();
 
 			Node* node = _save->getSpawnNode(NR_XCOM, unit);
+			if (!node && !_craftDeployed)
+			{
+				// T28c (user-approved): no-landing-zone insertion. Vanilla maps
+				// carry rank-1 (NR_XCOM) nodes only as priority-0 LZ markers,
+				// so with no craft ever placed there is no compliant spawn
+				// node. Fall back to the map's other spawn nodes. Unreachable
+				// whenever a craft is deployed — vanilla always deploys one,
+				// so vanilla behavior is unaffected.
+				static const int fallbackRanks[] = { NR_SOLDIER, NR_SCOUT, NR_NAVIGATOR, NR_LEADER, NR_MEDIC, NR_MISC1, NR_MISC2, NR_ENGINEER };
+				for (int r : fallbackRanks)
+				{
+					node = _save->getSpawnNode(r, unit);
+					if (node) break;
+				}
+			}
 			if (node)
 			{
 				_save->setUnitPosition(unit, node->getPosition());
