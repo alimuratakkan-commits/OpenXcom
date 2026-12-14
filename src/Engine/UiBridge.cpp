@@ -1495,6 +1495,45 @@ void UiBridge::handle(Game* game, const std::string& line)
 		return;
 	}
 
+	if (line.rfind("ambush", 0) == 0)
+	{
+		// A19 kademe4: deterministic ambush-state dump for an attacker/victim pair
+		// (no RNG shots; mirrors the TileEngine::hitUnit gate).
+		SavedBattleGame* save = game->getSavedGame() ? game->getSavedGame()->getSavedBattle() : nullptr;
+		if (!save) { _out += "not in battlescape\n"; return; }
+		int atkId = -1, vicId = -1;
+		if (sscanf(line.c_str(), "ambush %d %d", &atkId, &vicId) != 2) { _out += "usage: ambush <atkId> <vicId>\n"; return; }
+		BattleUnit* atk = nullptr;
+		BattleUnit* vic = nullptr;
+		for (BattleUnit* bu : *save->getUnits())
+		{
+			if (bu->getId() == atkId) atk = bu;
+			if (bu->getId() == vicId) vic = bu;
+		}
+		if (!atk) { _out += "err: no unit " + std::to_string(atkId) + "\n"; return; }
+		if (!vic) { _out += "err: no unit " + std::to_string(vicId) + "\n"; return; }
+		int multWeapon = 0, multAmmo = 0;
+		for (BattleItem* bi : *atk->getInventory())
+		{
+			if (!bi || !bi->getRules() || !bi->getSlot()) continue;
+			if (!bi->getSlot()->isRightHand() && !bi->getSlot()->isLeftHand()) continue;
+			const int m = bi->getRules()->getAmbushMultiplier();
+			const BattleType bt = bi->getRules()->getBattleType();
+			if ((bt == BT_FIREARM || bt == BT_MELEE) && m > multWeapon) multWeapon = m;
+			else if (bt == BT_AMMO && m > multAmmo) multAmmo = m;
+		}
+		const int tss = atk->getTurnsSinceSpottedByFaction(vic->getFaction());
+		const int mult = multWeapon > multAmmo ? multWeapon : multAmmo;
+		const bool applies = tss > 0 && mult > 0 && atk->getFaction() != vic->getFaction();
+		_out += "{\"atk\":" + std::to_string(atkId)
+			+ ",\"vic\":" + std::to_string(vicId)
+			+ ",\"tss\":" + std::to_string(tss)
+			+ ",\"multWeapon\":" + std::to_string(multWeapon)
+			+ ",\"multAmmo\":" + std::to_string(multAmmo)
+			+ ",\"applies\":" + (applies ? "1" : "0") + "}\n";
+		return;
+	}
+
 	if (line.rfind("sniperdbg", 0) == 0)
 	{
 		// TEMP A18 debug: replicate the spotter scan with per-step output.

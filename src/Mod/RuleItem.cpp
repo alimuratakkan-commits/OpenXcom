@@ -561,6 +561,7 @@ void RuleItem::load(const YAML::YamlNodeReader& node, Mod *mod, const ModScript&
 	reader.tryRead("twoHanded", _twoHanded);
 	reader.tryRead("sniperWeapon", _sniperWeapon);
 	reader.tryRead("spotterItem", _spotterItem);
+	reader.tryRead("ambushMultiplier", _ambushMultiplier);
 	reader.tryRead("blockBothHands", _blockBothHands);
 	reader.tryRead("waypoints", _waypoints);
 	reader.tryRead("fixedWeapon", _fixedWeapon);
@@ -1169,6 +1170,11 @@ bool RuleItem::isSniperWeapon() const
 bool RuleItem::isSpotterItem() const
 {
 	return _spotterItem;
+}
+
+int RuleItem::getAmbushMultiplier() const
+{
+	return _ambushMultiplier;
 }
 
 /**

@@ -472,6 +472,7 @@ private:
 
 	bool _twoHanded, _blockBothHands, _fixedWeapon, _fixedWeaponShow, _isConsumable, _isFireExtinguisher;
 	bool _sniperWeapon, _spotterItem; // A18: sniper-spotter pairing
+	int _ambushMultiplier = 0; // A19 kademe4: ambush damage multiplier (percent; 0 = off)
 	bool _isAmmoRechargeable;
 	bool _specialUseEmptyHand, _specialUseEmptyHandShow;
 	int _inventoryMoveCostPercent = 100;
@@ -635,6 +636,7 @@ public:
 	bool isTwoHanded() const;
 	bool isSniperWeapon() const;
 	bool isSpotterItem() const;
+	int getAmbushMultiplier() const;
 	/// Gets if the item can only be used by both hands.
 	bool isBlockingBothHands() const;
 	/// Gets if the item is fixed.

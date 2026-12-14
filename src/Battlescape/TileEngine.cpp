@@ -3152,6 +3152,35 @@ bool TileEngine::hitUnit(BattleActionAttack attack, BattleUnit *target, const Po
 	const int healthOrig = target->getHealth();
 	const int stunLevelOrig = target->getStunlevel();
 
+	// A19 kademe4: ambush/sabotage damage multiplier. A direct precision hit
+	// (snap/aimed/melee) by an attacker the target's faction has NOT spotted
+	// this turn (turnsSinceSpotted > 0) gets a weapon/ammo-defined bonus.
+	// Spot-on-hit (BattleUnit.cpp damage block) zeroes the attacker's counter,
+	// so follow-up shots from the same position lose the bonus naturally.
+	if (attack.attacker && attack.attacker->getFaction() != target->getFaction() &&
+		(attack.type == BA_SNAPSHOT || attack.type == BA_AIMEDSHOT || attack.type == BA_HIT) &&
+		attack.attacker->getTurnsSinceSpottedByFaction(target->getFaction()) > 0)
+	{
+		int mult = 0;
+		if (attack.weapon_item && attack.weapon_item->getRules())
+			mult = attack.weapon_item->getRules()->getAmbushMultiplier();
+		if (attack.damage_item && attack.damage_item->getRules() &&
+			attack.damage_item->getRules()->getAmbushMultiplier() > mult)
+			mult = attack.damage_item->getRules()->getAmbushMultiplier();
+		if (mult > 0)
+		{
+			const int base = damage;
+			damage = damage * mult / 100;
+			std::string ev = std::string("{\"e\":\"ambush\",\"atk\":")
+				+ std::to_string(attack.attacker->getId())
+				+ ",\"vic\":" + std::to_string(target->getId())
+				+ ",\"mult\":" + std::to_string(mult)
+				+ ",\"base\":" + std::to_string(base)
+				+ ",\"dmg\":" + std::to_string(damage) + "}";
+			UiBridge::instance().battleEvent(ev);
+		}
+	}
+
 	target->damage(relative, damage, type, _save, attack);
 
 	const int healthDamage = healthOrig - target->getHealth();
