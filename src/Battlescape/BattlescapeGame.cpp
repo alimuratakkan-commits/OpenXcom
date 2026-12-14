@@ -1735,7 +1735,7 @@ void BattlescapeGame::primaryAction(Position pos)
 
 	if (_currentAction.targeting && _save->getSelectedUnit())
 	{
-		if (_currentAction.type != BA_THROW && _currentAction.type != BA_CALL_STRIKE && _currentAction.type != BA_SPOT && _currentAction.weapon && _currentAction.weapon->getRules()->isOutOfRange(_currentAction.actor->distance3dToPositionSq(pos)))
+		if (_currentAction.type != BA_THROW && _currentAction.type != BA_CALL_STRIKE && _currentAction.type != BA_SPOT && _currentAction.type != BA_PSIJAMMER && _currentAction.weapon && _currentAction.weapon->getRules()->isOutOfRange(_currentAction.actor->distance3dToPositionSq(pos)))
 		{
 			_parentState->warning("STR_OUT_OF_RANGE");
 			return;
@@ -2086,6 +2086,50 @@ void BattlescapeGame::primaryAction(Position pos)
 						+ ",\"duration\":" + std::to_string(area.turnsRemaining)
 						+ ",\"hostiles\":" + std::to_string(hostiles)
 						+ ",\"civilians\":" + std::to_string(civilians) + "}");
+					cancelCurrentAction();
+				}
+				else
+				{
+					_parentState->warning(error);
+				}
+			}
+		}
+		else if (_currentAction.type == BA_PSIJAMMER && _currentAction.weapon &&
+			_currentAction.weapon->getRules()->getBattleType() == BT_PSIJAMMER)
+		{
+			// A8 psi-jammer flare: aim any tile with clear LOS on the same level;
+			// on confirm it illuminates the area (F9 spotArea queue) and rolls
+			// panic/berserk on hostile units inside, then the flare is consumed.
+			Tile *targetTile = _save->getTile(pos);
+			const PsiJammerAction& pj = _currentAction.weapon->getRules()->getPsiJammerAction();
+			if (!targetTile)
+			{
+				// no tile there, ignore the click
+			}
+			else if (pos.z != _currentAction.actor->getPosition().z)
+			{
+				_parentState->warning("STR_PSIJAMMER_SAME_LEVEL");
+			}
+			else if (!_save->getTileEngine()->isTileInLOS(&_currentAction, targetTile, false))
+			{
+				_parentState->warning("STR_LINE_OF_SIGHT_REQUIRED");
+			}
+			else
+			{
+				std::string error;
+				if (_currentAction.spendTU(&error))
+				{
+					int affected = 0, panicked = 0, berserked = 0;
+					_save->applyPsiJammer(pj, pos, affected, panicked, berserked);
+					_save->removeItem(_currentAction.weapon);
+					UiBridge::instance().battleEvent(std::string("{\"e\":\"psijammer\",\"x\":")
+						+ std::to_string(pos.x) + ",\"y\":" + std::to_string(pos.y)
+						+ ",\"z\":" + std::to_string(pos.z)
+						+ ",\"radius\":" + std::to_string(pj.radius)
+						+ ",\"duration\":" + std::to_string(pj.duration)
+						+ ",\"affected\":" + std::to_string(affected)
+						+ ",\"panicked\":" + std::to_string(panicked)
+						+ ",\"berserked\":" + std::to_string(berserked) + "}");
 					cancelCurrentAction();
 				}
 				else

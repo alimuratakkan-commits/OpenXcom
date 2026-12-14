@@ -1773,6 +1773,52 @@ void SavedBattleGame::addSpotArea(const SpotArea& area)
 }
 
 /**
+ * A8 psi-jammer flare: illuminate the landing area (F9 spotArea queue) and
+ * roll panic/berserk on hostile, standing units within Chebyshev radius on
+ * the same level. affectedRaces empty = all hostile races.
+ * confusionChance is parsed but reserved: berserk already produces
+ * faction-blind friendly fire via UnitPanicBState.
+ */
+void SavedBattleGame::applyPsiJammer(const PsiJammerAction& pj, const Position& center,
+	int& affected, int& panicked, int& berserked)
+{
+	affected = panicked = berserked = 0;
+	SpotArea area;
+	area.center = center;
+	area.radius = pj.radius;
+	area.turnsRemaining = pj.duration;
+	addSpotArea(area);
+	_tileEngine->applySpotMask();
+	for (BattleUnit *bu : _units)
+	{
+		if (bu->getHealth() <= 0 || bu->getFaction() != FACTION_HOSTILE)
+			continue;
+		const Position upos = bu->getPosition();
+		if (upos.z != center.z)
+			continue;
+		if (std::abs(upos.x - center.x) > pj.radius || std::abs(upos.y - center.y) > pj.radius)
+			continue;
+		if (!pj.affectedRaces.empty())
+		{
+			const std::string race = bu->getUnitRules() ? bu->getUnitRules()->getRace() : "";
+			if (std::find(pj.affectedRaces.begin(), pj.affectedRaces.end(), race) == pj.affectedRaces.end())
+				continue;
+		}
+		++affected;
+		if (RNG::percent(pj.panicChance))
+		{
+			bu->forcePanic(false);
+			++panicked;
+		}
+		else if (RNG::percent(pj.berserkChance))
+		{
+			bu->forcePanic(true);
+			++berserked;
+		}
+	}
+}
+
+/**
  * F9 spotter: Decrement spot area timers at the player-turn transition;
  * remove expired ones. A spot used during player turn T with duration 1
  * covers the rest of T and the alien turn, expiring at the start of T+1.

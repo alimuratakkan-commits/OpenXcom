@@ -2275,6 +2275,10 @@ RuleItemUseCost BattleUnit::getActionTUs(BattleActionType actionType, const Rule
 				// F9 spotter; TU cost comes from the item's "spotAction" block.
 				cost.Time = item->getSpotAction().tuUse;
 				break;
+			case BA_PSIJAMMER:
+				// A8 psi-jammer flare; TU cost comes from the item's "psiJammerAction" block.
+				cost.Time = item->getPsiJammerAction().tuUse;
+				break;
 			case BA_COMMAND_COVER:
 			case BA_COMMAND_ASSAULT:
 				// A9/A10: radio command; cost = the item's use cost (tuUse).
@@ -2853,6 +2857,17 @@ void BattleUnit::prepareStun(int stun)
  * Helper function preparing Morale recovery at beginning of turn.
  * @param morale Morale grain this turn.
  */
+// A8 psi-jammer flare: force the panic/berserk status directly (the AI runs
+// UnitPanicBState for these units on their own turn; berserk units shoot the
+// nearest visible unit regardless of faction, which produces friendly fire).
+void BattleUnit::forcePanic(bool berserk)
+{
+	if (isOut() || _status != STATUS_STANDING)
+		return;
+	_status = berserk ? STATUS_BERSERK : STATUS_PANICKING;
+	_wantsToSurrender = true;
+}
+
 void BattleUnit::prepareMorale(int morale)
 {
 	if (!isOut())

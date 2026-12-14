@@ -1032,7 +1032,8 @@ void UiBridge::handle(Game* game, const std::string& line)
 		else if (!std::strcmp(mode, "launch")) t = BA_LAUNCH;
 		else if (!std::strcmp(mode, "strike")) t = BA_CALL_STRIKE;
 		else if (!std::strcmp(mode, "spot")) t = BA_SPOT;
-		else { _out += "err: modes: snap aim auto throw melee launch strike spot [left|right]\n"; return; }
+		else if (!std::strcmp(mode, "jam")) t = BA_PSIJAMMER;
+		else { _out += "err: modes: snap aim auto throw melee launch strike spot jam [left|right]\n"; return; }
 		BattlescapeGame* bg = topBattleGame(game);
 		if (!bg) { _out += "not in battlescape\n"; return; }
 		if (bg->isBusy()) { _out += "err: busy\n"; return; }
@@ -1050,6 +1051,12 @@ void UiBridge::handle(Game* game, const std::string& line)
 		if ((t == BA_SPOT) != (w->getRules()->getBattleType() == BT_SPOT))
 		{
 			_out += "err: spot mode requires a spot item in hand\n";
+			return;
+		}
+		// A8: BA_PSIJAMMER only valid with BT_PSIJAMMER items, and vice versa.
+		if ((t == BA_PSIJAMMER) != (w->getRules()->getBattleType() == BT_PSIJAMMER))
+		{
+			_out += "err: jam mode requires a psi-jammer item in hand\n";
 			return;
 		}
 		BattleAction* ca = bg->getCurrentAction();

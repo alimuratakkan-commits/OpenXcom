@@ -727,6 +727,8 @@ public:
 	UnitFaction getOriginalFaction() const;
 	/// Get alien/HWP unit.
 	const Unit *getUnitRules() const { return _unitRules; }
+	/// A8 psi-jammer flare: force panic/berserk status on a standing unit (no-op otherwise).
+	void forcePanic(bool berserk);
 	/// Get unit voice set.
 	const RuleVoiceSet* getUnitVoiceSet() const { return _unitVoiceSet; }
 	/// Set unit voice set. Propagate to geoscape soldier if possible.

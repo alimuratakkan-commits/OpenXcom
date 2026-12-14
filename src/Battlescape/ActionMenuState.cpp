@@ -204,6 +204,14 @@ ActionMenuState::ActionMenuState(BattleAction *action, int x, int y) : _action(a
 			addItem(BA_SPOT, "STR_SPOT", &id, Options::keyBattleActionItem1);
 		}
 	}
+	else if (weapon->getBattleType() == BT_PSIJAMMER)
+	{
+		// A8 psi-jammer flare: single targeting action, TU cost from the item's "psiJammerAction" block.
+		if (weapon->getPsiJammerAction().tuUse > 0)
+		{
+			addItem(BA_PSIJAMMER, "STR_PSI_JAM", &id, Options::keyBattleActionItem1);
+		}
+	}
 
 	// A9/A10: radio command lines on any item with a commandAction block.
 	// Visible to every radio carrier; greyed out for everyone except the

@@ -73,6 +73,7 @@ class State;
 class ItemContainer;
 class Craft;
 class RuleItem;
+struct PsiJammerAction;
 class HitLog;
 enum HitLogEntryType : int;
 struct BattlescapeTally;
@@ -734,6 +735,10 @@ public:
 	const std::vector<SpotArea>& getSpotAreas() const { return _spotAreas; }
 	/// Add a spot area (deduplicated: same center refreshes the timer).
 	void addSpotArea(const SpotArea& area);
+	// A8 psi-jammer flare: illuminate the area and roll panic/berserk on
+	// hostile units within Chebyshev radius on the same level. Counts out.
+	void applyPsiJammer(const PsiJammerAction& pj, const Position& center,
+		int& affected, int& panicked, int& berserked);
 	/// Tick spot area countdown at the player-turn transition; removes expired areas.
 	void processSpotAreas();
 
