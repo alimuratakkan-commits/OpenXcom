@@ -1126,6 +1126,9 @@ void UiBridge::handle(Game* game, const std::string& line)
 			_out += "err: no room for item on unit " + std::to_string(unitId) + "\n";
 			return;
 		}
+		// Unit inventories store item IDs only; an item missing from the save's
+		// item pool is never serialized and silently vanishes on save/load.
+		save->getItems()->push_back(item);
 		_out += "ok unit=" + std::to_string(unitId) + " item=" + rule->getType()
 			+ " slot=" + (item->getSlot() ? item->getSlot()->getId() : std::string("?")) + "\n";
 		return;
@@ -1260,6 +1263,46 @@ void UiBridge::handle(Game* game, const std::string& line)
 		return;
 	}
 
+	if (line.rfind("sniperdbg", 0) == 0)
+	{
+		// TEMP A18 debug: replicate the spotter scan with per-step output.
+		SavedBattleGame* save = game->getSavedGame() ? game->getSavedGame()->getSavedBattle() : nullptr;
+		if (!save) { _out += "not in battlescape\n"; return; }
+		BattleUnit* u = save->getSelectedUnit();
+		if (!u) { _out += "no selected unit\n"; return; }
+		int x = 0, y = 0, z = 0;
+		if (sscanf(line.c_str(), "sniperdbg %d %d %d", &x, &y, &z) != 3) { _out += "usage: sniperdbg <x> <y> <z>\n"; return; }
+		Position target(x, y, z);
+		Tile* targetTile = save->getTile(target);
+		_out += std::string("targetTile=") + (targetTile ? "ok" : "NULL")
+			+ " targetUnit=" + (targetTile && targetTile->getUnit() ? std::to_string(targetTile->getUnit()->getId()) : "none") + "\n";
+		const Position up = u->getPosition();
+		_out += "attacker pos=" + std::to_string(up.x) + "," + std::to_string(up.y) + "," + std::to_string(up.z)
+			+ " faction=" + std::to_string(u->getFaction()) + "\n";
+		TileEngine te(save, const_cast<Mod*>(game->getMod()));
+		for (int dx = -1; dx <= 1; ++dx)
+			for (int dy = -1; dy <= 1; ++dy)
+			{
+				if (dx == 0 && dy == 0) continue;
+				Tile* t = save->getTile(Position(up.x + dx, up.y + dy, up.z));
+				if (!t) { continue; }
+				BattleUnit* spotter = t->getUnit();
+				if (!spotter || spotter == u) continue;
+				BattleItem* rh = spotter->getRightHandWeapon();
+				BattleItem* lh = spotter->getLeftHandWeapon();
+				_out += "adj " + std::to_string(up.x + dx) + "," + std::to_string(up.y + dy) + "," + std::to_string(up.z)
+					+ " unit=" + std::to_string(spotter->getId())
+					+ " faction=" + std::to_string(spotter->getFaction())
+					+ " isOut=" + (spotter->isOut() ? "1" : "0")
+					+ " rh=" + (rh ? rh->getRules()->getType() : "-")
+					+ " lh=" + (lh ? lh->getRules()->getType() : "-")
+					+ " rhSpot=" + (rh && rh->getRules()->isSpotterItem() ? "1" : "0")
+					+ " lhSpot=" + (lh && lh->getRules()->isSpotterItem() ? "1" : "0")
+					+ " visible=" + (te.visible(spotter, targetTile) ? "1" : "0") + "\n";
+			}
+		return;
+	}
+
 	if (line.rfind("sniper", 0) == 0)
 	{
 		// A18 test hook: firing accuracy of the selected unit's held weapon at the
@@ -1268,12 +1311,22 @@ void UiBridge::handle(Game* game, const std::string& line)
 		if (!save) { _out += "not in battlescape\n"; return; }
 		BattleUnit* u = save->getSelectedUnit();
 		if (!u) { _out += "no selected unit\n"; return; }
-		BattleItem* weapon = u->getRightHandWeapon();
-		if (!weapon || !weapon->getRules() || weapon->getRules()->getBattleType() != BT_FIREARM)
-			weapon = u->getLeftHandWeapon();
-		if (!weapon || !weapon->getRules()) { _out += "no weapon in hand\n"; return; }
 		int x = 0, y = 0, z = 0;
-		if (sscanf(line.c_str(), "sniper %d %d %d", &x, &y, &z) != 3) { _out += "usage: sniper <x> <y> <z>\n"; return; }
+		char handBuf[8] = {0};
+		int nargs = sscanf(line.c_str(), "sniper %d %d %d %7s", &x, &y, &z, handBuf);
+		if (nargs != 3 && nargs != 4) { _out += "usage: sniper <x> <y> <z> [left|right]\n"; return; }
+		BattleItem* weapon = 0;
+		if (nargs == 4 && !std::strcmp(handBuf, "left"))
+			weapon = u->getLeftHandWeapon();
+		else if (nargs == 4 && !std::strcmp(handBuf, "right"))
+			weapon = u->getRightHandWeapon();
+		else
+		{
+			weapon = u->getRightHandWeapon();
+			if (!weapon || !weapon->getRules() || weapon->getRules()->getBattleType() != BT_FIREARM)
+				weapon = u->getLeftHandWeapon();
+		}
+		if (!weapon || !weapon->getRules()) { _out += "no weapon in hand\n"; return; }
 		Position target(x, y, z);
 		int aimedWith = BattleUnit::getFiringAccuracy(BattleActionAttack::GetBeforeShoot(BA_AIMEDSHOT, u, weapon), game->getMod(), target, save);
 		int aimedBase = BattleUnit::getFiringAccuracy(BattleActionAttack::GetBeforeShoot(BA_AIMEDSHOT, u, weapon), game->getMod());
