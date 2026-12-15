@@ -14,6 +14,7 @@
 #ifndef UIBRIDGE_H
 #define UIBRIDGE_H
 
+#include <SDL.h>
 #include <string>
 #include <map>
 #include <deque>
@@ -31,9 +32,18 @@ public:
 	void update(Game* game);
 	/// Engine hook: append a structured battle event (JSON line) for "events".
 	void battleEvent(const std::string& json);
+	/// Tag byte placed in SDL_Event.which by pushBridgeEvent(); the engine
+	/// pump uses it to tell bridge input apart from human input.
+	static const int BRIDGE_TAG = 0x7F;
+	/// Push an input event tagged as bridge-generated (use instead of
+	/// SDL_PushEvent for all synthetic input).
+	static void pushBridgeEvent(SDL_Event& ev);
+	/// Engine hook: a mouse click / keypress arrived that was NOT tagged,
+	/// i.e. a human is at the controls (noVNC/desktop).
+	void noteHumanInput(bool key);
 
 private:
-	UiBridge() : _listen(-1), _client(-1) { }
+	UiBridge() : _listen(-1), _client(-1), _humanClicks(0), _humanKeys(0), _lastHumanEpoch(0) { }
 	~UiBridge();
 	UiBridge(const UiBridge&) = delete;
 	UiBridge& operator=(const UiBridge&) = delete;
@@ -66,6 +76,10 @@ private:
 	void checkPendingMove(Game* game);
 	std::string _in;
 	std::string _out;
+	/// Human-input watchdog: untagged clicks/keys seen by the engine pump.
+	unsigned long long _humanClicks;
+	unsigned long long _humanKeys;
+	long _lastHumanEpoch;
 };
 
 }

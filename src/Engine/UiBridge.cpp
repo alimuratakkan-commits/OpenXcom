@@ -46,6 +46,7 @@
 #include "../Mod/RuleItem.h"
 #include "../Mod/RuleInventory.h"
 #include "../Mod/Mod.h"
+#include "../Mod/RuleResearch.h"
 #include "../Mod/RuleGlobe.h"
 #include "../Mod/Texture.h"
 #include "../Mod/Armor.h"
@@ -328,6 +329,24 @@ void UiBridge::battleEvent(const std::string& json)
 		_events.pop_front();
 }
 
+void UiBridge::pushBridgeEvent(SDL_Event& ev)
+{
+	// Tag synthetic input so the Game::run() pump can tell it apart from
+	// real human input (noVNC/desktop). `which` is the same byte offset in
+	// the key/button/motion members of the SDL_Event union.
+	ev.key.which = static_cast<Sint8>(BRIDGE_TAG);
+	SDL_PushEvent(&ev);
+}
+
+void UiBridge::noteHumanInput(bool key)
+{
+	if (key)
+		_humanKeys++;
+	else
+		_humanClicks++;
+	_lastHumanEpoch = static_cast<long>(time(0));
+}
+
 void UiBridge::checkPendingMove(Game* game)
 {
 	if (!_pendingMove.active)
@@ -372,6 +391,18 @@ void UiBridge::checkPendingMove(Game* game)
 
 void UiBridge::handle(Game* game, const std::string& line)
 {
+	// Commands that work without a loaded save game; everything else would
+	// dereference a null SavedGame (e.g. right after ABANDON GAME -> main menu).
+	if (!game->getSavedGame() &&
+		!(line == "dump" || line == "ok" || line == "busy" ||
+		  line.compare(0, 5, "press") == 0 || line.compare(0, 3, "key") == 0 ||
+		  line.compare(0, 7, "newgame") == 0 || line.compare(0, 5, "load ") == 0 ||
+		  line.compare(0, 4, "quit") == 0))
+	{
+		_out += "err: no saved game (main menu?)\n";
+		return;
+	}
+
 	if (line == "dump")
 	{
 		std::string out = "{\"states\":[";
@@ -744,6 +775,42 @@ void UiBridge::handle(Game* game, const std::string& line)
 		_out += "ok spawned terror site id=" + std::to_string(s->getId()) + " siteType=" + ram->getSiteType() + "\n";
 		return;
 	}
+	if (line.compare(0, 6, "engage") == 0)
+	{
+		// test helper: launch a ready craft at a mission site, engine-level
+		// (same effect as ConfirmDestinationState OK: setDestination + STR_OUT).
+		// usage: engage <siteId> [craftName]
+		int sid = -1;
+		char cname[64] = "";
+		int got = std::sscanf(line.c_str(), "%*s %d %63s", &sid, cname);
+		if (got < 1 || sid < 0)
+		{
+			_out += "err: usage engage <siteId> [craftName]\n";
+			return;
+		}
+		SavedGame* sg = game->getSavedGame();
+		if (!sg) { _out += "err: no savedgame\n"; return; }
+		MissionSite* site = 0;
+		for (MissionSite* m : *sg->getMissionSites())
+			if (m->getId() == sid) { site = m; break; }
+		if (!site) { _out += "err: no site with that id\n"; return; }
+		for (Base* b : *sg->getBases())
+		{
+			for (Craft* c : *b->getCrafts())
+			{
+				if (got >= 2 && std::string(cname) != c->getName(game->getLanguage()))
+					continue;
+				if (got < 2 && c->getStatus() != "STR_READY")
+					continue;
+				c->setDestination(site);
+				c->setStatus("STR_OUT");
+				_out += "ok engaged " + c->getName(game->getLanguage()) + " -> site id=" + std::to_string(sid) + "\n";
+				return;
+			}
+		}
+		_out += "err: no matching ready craft\n";
+		return;
+	}
 	if (line.compare(0, 7, "spotufo") == 0)
 	{
 		// test helper: mark a ufo detected so it appears on the globe: spotufo <targetId>
@@ -889,6 +956,10 @@ void UiBridge::handle(Game* game, const std::string& line)
 		RuleBaseFacility* rule = game->getMod()->getBaseFacility(buf);
 		if (!rule) { _out += std::string("err: no facility rule ") + buf + "\n"; return; }
 		BaseFacility* f = new BaseFacility(rule, b);
+		// Test helper convenience: bombardment batteries start with a full
+		// monthly shot load (normally refilled by the monthly geoscape tick).
+		if (rule->getBombardmentShots() > 0)
+			f->setBombardmentLeft(rule->getBombardmentShots());
 		b->getFacilities()->push_back(f);
 		_out += "ok added " + std::string(rule->getType()) + "\n";
 		return;
@@ -977,21 +1048,21 @@ void UiBridge::handle(Game* game, const std::string& line)
 			ev.type = SDL_MOUSEMOTION;
 			ev.motion.x = static_cast<Sint16>(x);
 			ev.motion.y = static_cast<Sint16>(y);
-			SDL_PushEvent(&ev);
+			pushBridgeEvent(ev);
 			std::memset(&ev, 0, sizeof(ev));
 			ev.type = SDL_MOUSEBUTTONDOWN;
 			ev.button.button = SDL_BUTTON_RIGHT;
 			ev.button.state = SDL_PRESSED;
 			ev.button.x = static_cast<Sint16>(x);
 			ev.button.y = static_cast<Sint16>(y);
-			SDL_PushEvent(&ev);
+			pushBridgeEvent(ev);
 			std::memset(&ev, 0, sizeof(ev));
 			ev.type = SDL_MOUSEBUTTONUP;
 			ev.button.button = SDL_BUTTON_RIGHT;
 			ev.button.state = SDL_RELEASED;
 			ev.button.x = static_cast<Sint16>(x);
 			ev.button.y = static_cast<Sint16>(y);
-			SDL_PushEvent(&ev);
+			pushBridgeEvent(ev);
 			_out += "ok\n";
 		}
 		else
@@ -1009,21 +1080,21 @@ void UiBridge::handle(Game* game, const std::string& line)
 			ev.type = SDL_MOUSEMOTION;
 			ev.motion.x = static_cast<Sint16>(x);
 			ev.motion.y = static_cast<Sint16>(y);
-			SDL_PushEvent(&ev);
+			pushBridgeEvent(ev);
 			std::memset(&ev, 0, sizeof(ev));
 			ev.type = SDL_MOUSEBUTTONDOWN;
 			ev.button.button = SDL_BUTTON_LEFT;
 			ev.button.state = SDL_PRESSED;
 			ev.button.x = static_cast<Sint16>(x);
 			ev.button.y = static_cast<Sint16>(y);
-			SDL_PushEvent(&ev);
+			pushBridgeEvent(ev);
 			std::memset(&ev, 0, sizeof(ev));
 			ev.type = SDL_MOUSEBUTTONUP;
 			ev.button.button = SDL_BUTTON_LEFT;
 			ev.button.state = SDL_RELEASED;
 			ev.button.x = static_cast<Sint16>(x);
 			ev.button.y = static_cast<Sint16>(y);
-			SDL_PushEvent(&ev);
+			pushBridgeEvent(ev);
 			_out += "ok\n";
 		}
 		else
@@ -1072,17 +1143,27 @@ void UiBridge::handle(Game* game, const std::string& line)
 		ev.type = SDL_KEYDOWN;
 		ev.key.keysym.sym = sym;
 		ev.key.keysym.unicode = uni;
-		SDL_PushEvent(&ev);
+		pushBridgeEvent(ev);
 		std::memset(&ev, 0, sizeof(ev));
 		ev.type = SDL_KEYUP;
 		ev.key.keysym.sym = sym;
-		SDL_PushEvent(&ev);
+		pushBridgeEvent(ev);
 		_out += "ok\n";
 		return;
 	}
 
 	// ---- high-level battlescape commands (engine entry points, no UI mimicry) ----
 
+	if (line.compare(0, 5, "human") == 0)
+	{
+		// Human-input watchdog: idle_s = seconds since last untagged click
+		// or keypress (-1 = none since startup). Check before driving.
+		long idle = _lastHumanEpoch ? (static_cast<long>(time(0)) - _lastHumanEpoch) : -1;
+		_out += "{\"e\":\"human\",\"idle_s\":" + std::to_string(idle) +
+			",\"clicks\":" + std::to_string(_humanClicks) +
+			",\"keys\":" + std::to_string(_humanKeys) + "}\n";
+		return;
+	}
 	if (line.compare(0, 4, "busy") == 0)
 	{
 		if (!game->getStates().empty() && dynamic_cast<InfoboxOKState*>(game->getStates().back()))
@@ -1126,21 +1207,21 @@ void UiBridge::handle(Game* game, const std::string& line)
 			ev.type = SDL_MOUSEMOTION;
 			ev.motion.x = static_cast<Sint16>(x);
 			ev.motion.y = static_cast<Sint16>(y);
-			SDL_PushEvent(&ev);
+			pushBridgeEvent(ev);
 			std::memset(&ev, 0, sizeof(ev));
 			ev.type = SDL_MOUSEBUTTONDOWN;
 			ev.button.button = SDL_BUTTON_LEFT;
 			ev.button.state = SDL_PRESSED;
 			ev.button.x = static_cast<Sint16>(x);
 			ev.button.y = static_cast<Sint16>(y);
-			SDL_PushEvent(&ev);
+			pushBridgeEvent(ev);
 			std::memset(&ev, 0, sizeof(ev));
 			ev.type = SDL_MOUSEBUTTONUP;
 			ev.button.button = SDL_BUTTON_LEFT;
 			ev.button.state = SDL_RELEASED;
 			ev.button.x = static_cast<Sint16>(x);
 			ev.button.y = static_cast<Sint16>(y);
-			SDL_PushEvent(&ev);
+			pushBridgeEvent(ev);
 			_out += "ok\n";
 			return;
 		}
@@ -2397,6 +2478,30 @@ void UiBridge::handle(Game* game, const std::string& line)
 			++shown;
 		}
 		_out += "count=" + std::to_string(shown) + "\n";
+		return;
+	}
+
+	// research <articleId>: mark a research article as completed (for testing).
+	if (line.compare(0, 8, "research") == 0)
+	{
+		if (!game->getSavedGame()) { _out += "err: no active game\n"; return; }
+		std::string id = line.size() > 8 ? line.substr(8) : "";
+		while (!id.empty() && id[0] == ' ') id.erase(0, 1);
+		if (id.empty()) { _out += "err: usage research <articleId>\n"; return; }
+		// Check if the ufopaedia article exists (for validation).
+		ArticleDefinition* ad = game->getMod()->getUfopaediaArticle(id, false);
+		if (!ad) { _out += "err: unknown article " + id + "\n"; return; }
+		// Get the research rule by the same ID.
+		const RuleResearch* research = game->getMod()->getResearch(id, false);
+		if (!research) { _out += "err: no research rule for " + id + "\n"; return; }
+		if (game->getSavedGame()->isResearched(research, false)) { _out += "ok: already\n"; return; }
+		// Get a base to attribute the research to (first base).
+		Base* base = nullptr;
+		const auto* bases = game->getSavedGame()->getBases();
+		if (bases && !bases->empty())
+			base = bases->front();
+		game->getSavedGame()->addFinishedResearch(research, game->getMod(), base, false);
+		_out += "ok researched " + id + "\n";
 		return;
 	}
 

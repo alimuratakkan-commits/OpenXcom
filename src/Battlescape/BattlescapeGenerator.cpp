@@ -1008,7 +1008,7 @@ void BattlescapeGenerator::run()
 			for (std::vector<BattleUnit*>::const_iterator u = _save->getUnits()->begin();
 			     u != _save->getUnits()->end(); ++u)
 			{
-				if (*u == 0 || (*u)->getFaction() != 1) // FACTION_HOSTILE
+				if (*u == 0 || (*u)->getFaction() != FACTION_HOSTILE)
 					continue;
 				Position p = (*u)->getPosition();
 				sx += p.x;
@@ -1022,41 +1022,86 @@ void BattlescapeGenerator::run()
 				cy = sy / n;
 				cz = sz / n;
 			}
-			std::vector<std::pair<int, int>> offsets;
-			offsets.push_back(std::make_pair(0, 0));
-			for (int r = 1; r <= 4; ++r)
+
+			// T34c smart munition: if STR_ALIEN_FIRE_CONTROL is researched,
+			// target actual hostile unit positions instead of ring offsets.
+			bool smart = false;
+			std::vector<Position> hostilePositions;
+			const RuleResearch* fireControlResearch = _game->getMod()->getResearch("STR_ALIEN_FIRE_CONTROL", false);
+			if (fireControlResearch && _game->getSavedGame()->isResearched(fireControlResearch, false))
 			{
-				for (int dy = -r; dy <= r; ++dy)
+				for (BattleUnit* u : *_save->getUnits())
 				{
-					for (int dx = -r; dx <= r; ++dx)
-					{
-						if (std::max(std::abs(dx), std::abs(dy)) == r)
-							offsets.push_back(std::make_pair(dx, dy));
-					}
+					if (!u || u->getFaction() != FACTION_HOSTILE || u->getStatus() == STATUS_DEAD)
+						continue;
+					hostilePositions.push_back(u->getPosition());
 				}
-				if (static_cast<int>(offsets.size()) >= rounds)
-					break;
+				if (!hostilePositions.empty())
+				{
+					smart = true;
+				}
 			}
+
 			RuleItem* shell = _game->getMod()->getItem("STR_HIGH_EXPLOSIVE", true);
 			if (shell)
 			{
-				for (int i = 0; i < rounds; ++i)
+				if (smart)
 				{
-					int x = std::max(0, std::min(_mapsize_x - 1, cx + offsets[i % offsets.size()].first));
-					int y = std::max(0, std::min(_mapsize_y - 1, cy + offsets[i % offsets.size()].second));
-					SupportStrike strike;
-					strike.kind = SupportStrike::AIRSTRIKE;
-					strike.target = Position(x, y, cz);
-					strike.turnsRemaining = 1 + (i % 3);
-					strike.weapon = shell->getType();
-					strike.hostile = false;
-					_save->addSupportStrike(strike);
+					// SMART mode: round-robin over actual hostile positions (up to 12 strikes)
+					int maxStrikes = std::min(rounds, 12);
+					for (int i = 0; i < maxStrikes; ++i)
+					{
+						Position targetPos = hostilePositions[i % hostilePositions.size()];
+						SupportStrike strike;
+						strike.kind = SupportStrike::AIRSTRIKE;
+						strike.target = targetPos;
+						strike.turnsRemaining = 1 + (i % 3);
+						strike.weapon = shell->getType();
+						strike.hostile = false;
+						strike.smart = true;
+						_save->addSupportStrike(strike);
+					}
+				}
+				else
+				{
+					// DUMB mode: deterministic ring offsets (existing behavior)
+					std::vector<std::pair<int, int>> offsets;
+					offsets.push_back(std::make_pair(0, 0));
+					for (int r = 1; r <= 4; ++r)
+					{
+						for (int dy = -r; dy <= r; ++dy)
+						{
+							for (int dx = -r; dx <= r; ++dx)
+							{
+								if (std::max(std::abs(dx), std::abs(dy)) == r)
+									offsets.push_back(std::make_pair(dx, dy));
+							}
+						}
+						if (static_cast<int>(offsets.size()) >= rounds)
+							break;
+					}
+					for (int i = 0; i < rounds; ++i)
+					{
+						int x = std::max(0, std::min(_mapsize_x - 1, cx + offsets[i % offsets.size()].first));
+						int y = std::max(0, std::min(_mapsize_y - 1, cy + offsets[i % offsets.size()].second));
+						SupportStrike strike;
+						strike.kind = SupportStrike::AIRSTRIKE;
+						strike.target = Position(x, y, cz);
+						strike.turnsRemaining = 1 + (i % 3);
+						strike.weapon = shell->getType();
+						strike.hostile = false;
+						_save->addSupportStrike(strike);
+					}
 				}
 				barrageTarget->setBombardmentRounds(0);
 				std::string event = "{\"e\":\"barrage_queued\",\"rounds\":" + std::to_string(rounds)
 					+ ",\"x\":" + std::to_string(cx)
 					+ ",\"y\":" + std::to_string(cy)
 					+ ",\"z\":" + std::to_string(cz) + "}";
+				if (smart)
+				{
+					event.insert(event.size() - 1, ",\"smart\":1");
+				}
 				UiBridge::instance().battleEvent(event);
 			}
 		}

@@ -18,6 +18,8 @@
  */
 #include <assert.h>
 #include <vector>
+#include <algorithm>
+#include <climits>
 #include "BattleItem.h"
 #include "ItemContainer.h"
 #include "Base.h"
@@ -436,6 +438,7 @@ void SavedBattleGame::load(const YAML::YamlNodeReader& node, Mod *mod, SavedGame
 			strike.soundIncoming = strikeReader["soundIncoming"].readVal<int>(-1);
 			strike.weapon = strikeReader["weapon"].readVal<std::string>(std::string("STR_HIGH_EXPLOSIVE"));
 			strike.hostile = strikeReader["hostile"].readVal<bool>(false);
+			strike.smart = strikeReader["smart"].readVal<bool>(false);
 			_supportStrikes.push_back(strike);
 		}
 	}
@@ -683,6 +686,7 @@ void SavedBattleGame::save(YAML::YamlNodeWriter writer) const
 			s.write("soundIncoming", strike.soundIncoming);
 			s.write("weapon", strike.weapon);
 			s.write("hostile", strike.hostile);
+			s.write("smart", strike.smart);
 		});
 	// F9 spotter: serialize active spot areas.
 	writer.write("spotAreas", _spotAreas,
@@ -1956,6 +1960,110 @@ void SavedBattleGame::processSupportStrikes()
 			// Still inbound (multi-tick airstrike countdown); keep it queued.
 			++i;
 			continue;
+		}
+
+		// T34c: Smart munition civilian-avoidance retargeting.
+		// Only for player-fired (non-hostile) smart strikes on their final impact turn.
+		if (strike.smart && !strike.hostile && strike.turnsRemaining <= 0)
+		{
+			// Determine blast radius from the payload rule.
+			RuleItem* item = _rule->getItem(strike.weapon, false);
+			int radius = 5; // default fallback
+			if (item)
+			{
+				// getExplosionRadius requires a BattleActionAttack::ReadOnly; pass a dummy.
+				BattleActionAttack::ReadOnly dummyAttack{ BA_NONE, nullptr, nullptr, nullptr, nullptr };
+				int itemRadius = item->getExplosionRadius(dummyAttack);
+				if (itemRadius > 0)
+					radius = itemRadius;
+			}
+
+			// Scan for NEUTRAL units (civilians) within blast radius of current target.
+			bool civilianInRange = false;
+			for (BattleUnit* u : _units)
+			{
+				if (!u || u->getFaction() != FACTION_NEUTRAL || u->getStatus() == STATUS_DEAD)
+					continue;
+				Position upos = u->getPosition();
+				int dx = std::abs(upos.x - strike.target.x);
+				int dy = std::abs(upos.y - strike.target.y);
+				int dz = std::abs(upos.z - strike.target.z);
+				if (std::max({dx, dy, dz}) <= radius)
+				{
+					civilianInRange = true;
+					break;
+				}
+			}
+
+			if (civilianInRange)
+			{
+				// Find nearest HOSTILE unit whose position has NO neutral within radius.
+				BattleUnit* bestHostile = nullptr;
+				int bestDistSq = INT_MAX;
+				for (BattleUnit* h : _units)
+				{
+					if (!h || h->getFaction() != FACTION_HOSTILE || h->getStatus() == STATUS_DEAD)
+						continue;
+					Position hpos = h->getPosition();
+					// Check if any neutral is within radius of this hostile's position.
+					bool safe = true;
+					for (BattleUnit* n : _units)
+					{
+						if (!n || n->getFaction() != FACTION_NEUTRAL || n->getStatus() == STATUS_DEAD)
+							continue;
+						Position npos = n->getPosition();
+						int dx = std::abs(npos.x - hpos.x);
+						int dy = std::abs(npos.y - hpos.y);
+						int dz = std::abs(npos.z - hpos.z);
+						if (std::max({dx, dy, dz}) <= radius)
+						{
+							safe = false;
+							break;
+						}
+					}
+					if (!safe)
+						continue;
+					// Distance from original strike target to this hostile (3D Chebyshev).
+					int dx = std::abs(hpos.x - strike.target.x);
+					int dy = std::abs(hpos.y - strike.target.y);
+					int dz = std::abs(hpos.z - strike.target.z);
+					int dist = std::max({dx, dy, dz});
+					if (dist < bestDistSq)
+					{
+						bestDistSq = dist;
+						bestHostile = h;
+					}
+				}
+
+				if (bestHostile)
+				{
+					// Retarget to the safe hostile.
+					Position oldTarget = strike.target;
+					strike.target = bestHostile->getPosition();
+					impactPos = strike.target; // Use new target for this impact.
+					// Emit strike_retargeted event.
+					std::string event = "{\"e\":\"strike_retargeted\",\"from\":[" + std::to_string(oldTarget.x)
+						+ "," + std::to_string(oldTarget.y) + "," + std::to_string(oldTarget.z) + "]"
+						+ ",\"to\":[" + std::to_string(strike.target.x)
+						+ "," + std::to_string(strike.target.y) + "," + std::to_string(strike.target.z) + "]"
+						+ ",\"turn\":" + std::to_string(getTurn()) + "}";
+					UiBridge::instance().battleEvent(event);
+					// Continue with normal impact at the new target.
+				}
+				else
+				{
+					// No safe hostile found: avoid the strike entirely.
+					std::string event = "{\"e\":\"strike_avoided\",\"target\":[" + std::to_string(strike.target.x)
+						+ "," + std::to_string(strike.target.y) + "," + std::to_string(strike.target.z) + "]"
+						+ ",\"turn\":" + std::to_string(getTurn()) + "}";
+					UiBridge::instance().battleEvent(event);
+					// Skip this strike entirely and remove it from the queue
+					// (it already reached its impact tick; leaving it in would
+					// re-evaluate and re-emit every turn forever).
+					_supportStrikes.erase(_supportStrikes.begin() + static_cast<long>(i));
+					continue;
+				}
+			}
 		}
 
 		// A5c: inbound sound (artillery whistle / jet approach) at each firing tick,

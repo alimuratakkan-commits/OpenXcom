@@ -19,6 +19,12 @@
 #include <sstream>
 #include <exception>
 #include <cassert>
+#ifndef _WIN32
+#include <fcntl.h>
+#include <unistd.h>
+#include <iostream>
+#include <vector>
+#endif
 #include "version.h"
 #include "Engine/Exception.h"
 #include "Engine/Logger.h"
@@ -93,6 +99,38 @@ void exceptionLogger()
 
 Game *game = 0;
 
+#ifndef _WIN32
+static int _instanceLockFds[2] = { -1, -1 };
+
+// Single-instance guard: take an advisory write lock on the user folder and
+// (if OXCE_INSTANCE_LOCK is set) on that shared path. A second instance
+// exits instead of starting, so agent and human can never drive two games
+// at once. Locks are held for the whole process lifetime via open fds.
+static bool acquireInstanceLock(const std::string& path)
+{
+	int fd = open(path.c_str(), O_CREAT | O_RDWR, 0644);
+	if (fd < 0)
+		return true; // cannot create lock file: fail-open, don't block startup
+	struct flock lk;
+	lk.l_type = F_WRLCK;
+	lk.l_whence = SEEK_SET;
+	lk.l_start = 0;
+	lk.l_len = 0;
+	if (fcntl(fd, F_SETLK, &lk) == -1)
+	{
+		close(fd);
+		std::cerr << "Another OpenXcom instance holds the lock on "
+		          << path << " - exiting." << std::endl;
+		return false;
+	}
+	for (int i = 0; i < 2; ++i)
+	{
+		if (_instanceLockFds[i] == -1) { _instanceLockFds[i] = fd; break; }
+	}
+	return true;
+}
+#endif
+
 // If you can't tell what the main() is for you should have your
 // programming license revoked...
 int main(int argc, char *argv[])
@@ -119,6 +157,20 @@ int main(int argc, char *argv[])
 	CrossPlatform::processArgs(argc, argv);
 	if (!Options::init())
 		return EXIT_SUCCESS;
+#ifndef _WIN32
+	{
+		std::vector<std::string> lockPaths;
+		if (char const *const envLock = getenv("OXCE_INSTANCE_LOCK"))
+			if (*envLock)
+				lockPaths.push_back(envLock);
+		std::vector<std::string> const userDirs = CrossPlatform::findUserFolders();
+		if (!userDirs.empty())
+			lockPaths.push_back(userDirs[0] + "/.openxcom.instance.lock");
+		for (std::vector<std::string>::size_type i = 0; i < lockPaths.size(); ++i)
+			if (!acquireInstanceLock(lockPaths[i]))
+				return EXIT_FAILURE;
+	}
+#endif
 	std::ostringstream title;
 	title << "OpenXcom " << OPENXCOM_VERSION_SHORT << OPENXCOM_VERSION_GIT;
 	Options::baseXResolution = Options::displayWidth;

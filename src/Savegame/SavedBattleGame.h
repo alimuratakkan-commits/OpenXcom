@@ -39,6 +39,7 @@ struct SupportStrike
 	int soundIncoming = -1;
 	std::string weapon = "STR_HIGH_EXPLOSIVE"; // A4: payload item rule (power/radius/damageType)
 	bool hostile = false; // A6: fired by the enemy (against the player)
+	bool smart = false;   // T34c: smart munition (civilian-avoidance retargeting)
 	// turnsRemaining semantics (decremented at each endTurn before the shot decision):
 	// Artillery queued at 3: tick->2 first shot (bracket +3 X), tick->1 second (bracket -3 X),
 	//   tick->0 third (direct hit), tick->-1 removed.

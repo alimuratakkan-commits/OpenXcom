@@ -190,6 +190,11 @@ void Game::run()
 		{
 			if (CrossPlatform::isQuitShortcut(_event))
 				_event.type = SDL_QUIT;
+			// Human-input watchdog: clicks/keys that were NOT tagged by
+			// UiBridge::pushBridgeEvent come from a real player.
+			if ((_event.type == SDL_MOUSEBUTTONDOWN || _event.type == SDL_KEYDOWN) &&
+				_event.key.which != UiBridge::BRIDGE_TAG)
+				UiBridge::instance().noteHumanInput(_event.type == SDL_KEYDOWN);
 			switch (_event.type)
 			{
 				case SDL_QUIT:
