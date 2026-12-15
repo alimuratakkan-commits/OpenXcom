@@ -1211,18 +1211,15 @@ bool SavedBattleGame::canUseWeapon(const BattleItem* weapon, const BattleUnit* u
 
 	const RuleItem *rule = weapon->getRules();
 
-	// A9/A10: radio command gate — item must grant commands, quota must remain,
-	// and only the highest-ranked equipped living soldier may issue them.
+	// A9/A10: radio command gate — item must grant commands (commandsPerBattle
+	// > 0 is only a marker; the per-battle quota was removed by user decision:
+	// commands are unlimited, limited by TU cost), and only the highest-ranked
+	// equipped living soldier may issue them.
 	if (actionType == BA_COMMAND_COVER || actionType == BA_COMMAND_ASSAULT)
 	{
 		const CommandAction& ca = rule->getCommandAction();
 		if (ca.commandsPerBattle <= 0) return false;
 		if (unit->getFaction() != FACTION_PLAYER) return false;
-		if (_commandRemaining <= 0)
-		{
-			if (message) *message = ca.rejectMessage.empty() ? "STR_CMD_NO_USES" : ca.rejectMessage;
-			return false;
-		}
 		if (getCommandLeader() != unit)
 		{
 			if (message) *message = "STR_CMD_NOT_LEADER";
@@ -1867,9 +1864,10 @@ BattleUnit *SavedBattleGame::getCommandLeader() const
 
 /**
  * A9/A10: issue a radio command (cover / assault). Assumes the canUseWeapon
- * gate already passed for UI actions; re-checks quota for scripted callers.
- * Costs the issuing unit's TU (item's tuUse), spends one shared quota point,
- * then applies the effect to every living player unit.
+ * gate already passed for UI actions; re-checks the leader gate for scripted
+ * callers. Costs the issuing unit's TU (item's tuUse); there is no per-battle
+ * quota (removed by user decision — unlimited while TU lasts), then applies
+ * the effect to every living player unit.
  */
 bool SavedBattleGame::issueCommand(BattleAction *action, std::string &msg)
 {
@@ -1883,14 +1881,8 @@ bool SavedBattleGame::issueCommand(BattleAction *action, std::string &msg)
 		msg = "STR_CMD_NOT_LEADER";
 		return false;
 	}
-	if (_commandRemaining <= 0)
-	{
-		msg = ca.rejectMessage.empty() ? "STR_CMD_NO_USES" : ca.rejectMessage;
-		return false;
-	}
 	if (!action->spendTU(&msg))
 		return false;
-	_commandRemaining--;
 	const bool cover = (action->type == BA_COMMAND_COVER);
 	for (BattleUnit *bu : _units)
 	{

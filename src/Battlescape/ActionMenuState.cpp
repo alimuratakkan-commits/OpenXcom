@@ -385,7 +385,8 @@ void ActionMenuState::handleAction()
 		else if (_action->type == BA_COMMAND_COVER || _action->type == BA_COMMAND_ASSAULT)
 		{
 			// A9/A10: no targeting; execute immediately (medikit pattern). The
-			// canUseWeapon gate above already enforced leader + quota checks.
+			// canUseWeapon gate above already enforced the leader check; TU is
+			// spent by issueCommand.
 			_game->popState();
 			std::string msg;
 			if (_game->getSavedGame()->getSavedBattle()->issueCommand(_action, msg))

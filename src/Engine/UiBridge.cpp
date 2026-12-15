@@ -1618,10 +1618,12 @@ void UiBridge::handle(Game* game, const std::string& line)
 	{
 		// A9/A10: radio command. "command" / "command status" -> quota + leader id.
 		// "command cover" / "command assault" -> issue the command via the leader.
+		// Optional trailing unitId forces the actor (tests the leader gate).
 		SavedBattleGame* save = game->getSavedGame() ? game->getSavedGame()->getSavedBattle() : nullptr;
 		if (!save) { _out += "not in battlescape\n"; return; }
 		char sub[16] = {0};
-		std::sscanf(line.c_str(), "command %15s", sub);
+		int forceId = -1;
+		std::sscanf(line.c_str(), "command %15s %d", sub, &forceId);
 		BattleUnit* leader = save->getCommandLeader();
 		if (sub[0] == 0 || !std::strcmp(sub, "status"))
 		{
@@ -1633,16 +1635,26 @@ void UiBridge::handle(Game* game, const std::string& line)
 		if (!std::strcmp(sub, "cover")) t = BA_COMMAND_COVER;
 		else if (!std::strcmp(sub, "assault")) t = BA_COMMAND_ASSAULT;
 		else { _out += "err: subcommands: status cover assault\n"; return; }
-		if (!leader) { _out += "err: no living player unit with a command radio\n"; return; }
+		if (!leader && forceId < 0) { _out += "err: no living player unit with a command radio\n"; return; }
+		BattleUnit* actor = leader;
+		if (forceId >= 0)
+		{
+			actor = 0;
+			for (BattleUnit* bu : *save->getUnits())
+			{
+				if (bu->getId() == forceId) { actor = bu; break; }
+			}
+			if (!actor) { _out += "err: no such unit id\n"; return; }
+		}
 		BattleItem* radio = 0;
-		for (BattleItem* item : *leader->getInventory())
+		for (BattleItem* item : *actor->getInventory())
 		{
 			if (item->getRules()->getCommandAction().commandsPerBattle > 0) { radio = item; break; }
 		}
-		if (!radio) { _out += "err: leader carries no command radio\n"; return; }
+		if (!radio) { _out += "err: actor carries no command radio\n"; return; }
 		BattleAction ca;
 		ca.type = t;
-		ca.actor = leader;
+		ca.actor = actor;
 		ca.weapon = radio;
 		ca.updateTU();
 		std::string msg;
