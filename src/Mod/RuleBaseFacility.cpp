@@ -139,6 +139,8 @@ void RuleBaseFacility::load(const YAML::YamlNodeReader& node, Mod *mod)
 	reader.tryRead("sickBayAbsoluteBonus", _sickBayAbsoluteBonus);
 	reader.tryRead("sickBayRelativeBonus", _sickBayRelativeBonus);
 	reader.tryRead("prisonType", _prisonType);
+	reader.tryRead("bombardmentShots", _bombardmentShots);
+	reader.tryRead("bombardmentRounds", _bombardmentRounds);
 	reader.tryRead("rightClickActionType", _rightClickActionType);
 
 	if (const auto& items = reader["buildCostItems"])

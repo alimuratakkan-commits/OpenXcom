@@ -39,6 +39,7 @@ protected:
 	double _lon, _lat;
 	int _id;
 	std::string _name;
+	int _bombardmentRounds = 0;
 	std::vector<MovingTarget*> _followers;
 	/// Creates a target.
 	Target();
@@ -65,6 +66,10 @@ public:
 	int getId() const;
 	/// Sets the target's ID.
 	void setId(int id);
+	/// Gets the number of pre-battle bombardment rounds queued on this target.
+	int getBombardmentRounds() const { return _bombardmentRounds; }
+	/// Adds pre-battle bombardment rounds to this target.
+	void addBombardmentRounds(int rounds) { _bombardmentRounds += rounds; }
 	/// Gets the target's name.
 	virtual std::string getName(Language *lang) const;
 	/// Sets the target's name.

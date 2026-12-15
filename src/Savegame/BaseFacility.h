@@ -42,6 +42,7 @@ private:
 	Base *_base;
 	int _x, _y, _buildTime;
 	int _ammo;
+	int _bombardmentLeft = 0;
 	bool _ammoMissingReported;
 	bool _disabled;
 	Craft *_craftForDrawing;	// craft, used for drawing facility
@@ -81,6 +82,10 @@ public:
 	int getAmmo() const { return _ammo; }
 	/// Sets the facility's ammo count.
 	void setAmmo(int ammo) { _ammo = ammo; }
+	/// Gets the remaining geoscape bombardment shots this month.
+	int getBombardmentLeft() const { return _bombardmentLeft; }
+	/// Sets the remaining geoscape bombardment shots this month.
+	void setBombardmentLeft(int left) { _bombardmentLeft = left; }
 	/// Resets the helper flag.
 	void resetAmmoMissingReported() { _ammoMissingReported = false; }
 	/// Rearms the facility.

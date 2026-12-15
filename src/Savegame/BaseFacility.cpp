@@ -34,6 +34,7 @@ BaseFacility::BaseFacility(const RuleBaseFacility *rules, Base *base) :
 	_rules(rules), _base(base),
 	_x(-1), _y(-1), _buildTime(0),
 	_ammo(0),
+	_bombardmentLeft(rules->getBombardmentShots()),
 	_ammoMissingReported(false),
 	_disabled(false),
 	_craftForDrawing(0),
@@ -58,6 +59,7 @@ void BaseFacility::load(const YAML::YamlNodeReader& reader)
 	reader.tryRead("y", _y);
 	reader.tryRead("buildTime", _buildTime);
 	reader.tryRead("ammo", _ammo);
+	reader.tryRead("bombardmentLeft", _bombardmentLeft);
 	reader.tryRead("ammoMissingReported", _ammoMissingReported);
 	reader.tryRead("disabled", _disabled);
 	reader.tryRead("hadPreviousFacility", _hadPreviousFacility);
@@ -77,6 +79,8 @@ void BaseFacility::save(YAML::YamlNodeWriter writer) const
 		writer.write("buildTime", _buildTime);
 	if (_ammo != 0)
 		writer.write("ammo", _ammo);
+	if (_bombardmentLeft != _rules->getBombardmentShots())
+		writer.write("bombardmentLeft", _bombardmentLeft);
 	if (_ammoMissingReported)
 		writer.write("ammoMissingReported", _ammoMissingReported);
 	if (_disabled)

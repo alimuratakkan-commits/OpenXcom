@@ -58,6 +58,7 @@ void Target::load(const YAML::YamlNodeReader& reader)
 	reader.tryRead("lat", _lat);
 	reader.tryRead("id", _id);
 	reader.tryRead("name", _name);
+	reader.tryRead("bombardmentRounds", _bombardmentRounds);
 }
 
 /**
@@ -73,6 +74,8 @@ void Target::save(YAML::YamlNodeWriter writer) const
 		writer.write("id", _id);
 	if (!_name.empty())
 		writer.write("name", _name);
+	if (_bombardmentRounds != 0)
+		writer.write("bombardmentRounds", _bombardmentRounds);
 }
 
 /**

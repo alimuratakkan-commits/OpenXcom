@@ -26,6 +26,7 @@
 #include "../Interface/Text.h"
 #include "../Interface/TextList.h"
 #include "../Savegame/Base.h"
+#include "../Savegame/BaseFacility.h"
 #include "../Savegame/Craft.h"
 #include "../Savegame/SavedGame.h"
 #include "../Savegame/Ufo.h"
@@ -103,6 +104,33 @@ InterceptState::InterceptState(Globe *globe, bool useCustomSound, Base *base, Ta
 		_lstCrafts = new TextList(288, 64 + extraHeight, 8, 78 - offset);
 	}
 
+	// T34: missile-defense geoscape bombardment option
+	// (centerAllSurfaces'tan ONCE olusturulmali; aksi halde DX/DY kaydirmasini almaz)
+	if (_target && _base == 0)
+	{
+		bool validTarget = false;
+		if (Ufo* u = dynamic_cast<Ufo*>(_target))
+			validTarget = (u->getStatus() == Ufo::CRASHED || u->getStatus() == Ufo::LANDED);
+		else if (dynamic_cast<MissionSite*>(_target))
+			validTarget = true;
+		if (validTarget)
+		{
+			int total = 0;
+			for (auto* xbase : *_game->getSavedGame()->getBases())
+				for (auto* fac : *xbase->getFacilities())
+					if (fac->getRules()->getBombardmentShots() > 0 && fac->getBuildTime() == 0)
+						total += fac->getBombardmentLeft();
+			if (total > 0)
+			{
+				_btnBombard = new TextButton(142, 16, 162, 146 + offset);
+				std::string btxt = tr("STR_MISSILE_DEFENSES");
+				_btnBombard->setText(btxt + " [" + std::to_string(total) + "]");
+				_btnBombard->onMouseClick((ActionHandler)&InterceptState::btnBombardClick);
+				_btnCancel->setWidth(142);
+			}
+		}
+	}
+
 	// Set palette
 	setInterface("intercept");
 
@@ -115,6 +143,7 @@ InterceptState::InterceptState(Globe *globe, bool useCustomSound, Base *base, Ta
 	add(_txtBase, "text2", "intercept");
 	add(_txtWeapons, "text2", "intercept");
 	add(_lstCrafts, "list", "intercept");
+	if (_btnBombard) add(_btnBombard, "button", "intercept");
 
 	centerAllSurfaces();
 
@@ -392,6 +421,8 @@ InterceptState::InterceptState(Globe *globe, bool useCustomSound, Base *base, Ta
 			row++;
 		}
 	}
+
+	// T34: missile-defense geoscape bombardment option (button already created in init above)
 }
 
 /**
@@ -419,6 +450,47 @@ void InterceptState::btnGotoBaseClick(Action *)
 {
 	_game->popState();
 	_game->pushState(new BasescapeState(_base, _globe));
+}
+
+/**
+ * Fires a missile-defense bombardment salvo at the target (T34).
+ * Auto-selects the built facility with the most shots left.
+ * @param action Pointer to an action.
+ */
+void InterceptState::btnBombardClick(Action *)
+{
+	BaseFacility* best = 0;
+	for (auto* xbase : *_game->getSavedGame()->getBases())
+	{
+		for (auto* fac : *xbase->getFacilities())
+		{
+			if (fac->getRules()->getBombardmentShots() > 0 && fac->getBuildTime() == 0 && fac->getBombardmentLeft() > 0)
+			{
+				if (!best || fac->getBombardmentLeft() > best->getBombardmentLeft())
+					best = fac;
+			}
+		}
+	}
+	if (!best)
+		return;
+	best->setBombardmentLeft(best->getBombardmentLeft() - 1);
+	int rounds = best->getRules()->getBombardmentRounds();
+	_target->addBombardmentRounds(rounds > 0 ? rounds : 6);
+	int total = 0;
+	for (auto* xbase : *_game->getSavedGame()->getBases())
+		for (auto* fac : *xbase->getFacilities())
+			if (fac->getRules()->getBombardmentShots() > 0 && fac->getBuildTime() == 0)
+				total += fac->getBombardmentLeft();
+	if (total > 0)
+	{
+		std::string btxt = tr("STR_MISSILE_DEFENSES");
+		_btnBombard->setText(btxt + " [" + std::to_string(total) + "]");
+	}
+	else
+	{
+		_btnBombard->setVisible(false);
+		_btnCancel->setWidth(288); // Cancel tam genislige doner
+	}
 }
 
 /**

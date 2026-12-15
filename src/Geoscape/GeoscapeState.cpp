@@ -2884,6 +2884,16 @@ void GeoscapeState::time1Month()
 		}
 	}
 
+	// Reset monthly missile-defense bombardment shots (T34)
+	for (auto* xbase : *_game->getSavedGame()->getBases())
+	{
+		for (auto* fac : *xbase->getFacilities())
+		{
+			if (fac->getRules()->getBombardmentShots() > 0 && fac->getBuildTime() == 0)
+				fac->setBombardmentLeft(fac->getRules()->getBombardmentShots());
+		}
+	}
+
 	// Handle funding
 	timerReset();
 	_game->getSavedGame()->monthlyFunding();

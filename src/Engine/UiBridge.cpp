@@ -673,6 +673,93 @@ void UiBridge::handle(Game* game, const std::string& line)
 		return;
 	}
 
+	if (line.compare(0, 8, "spawnufo") == 0)
+	{
+		// test helper: spawn a target ufo at 0,0: spawnufo [CRASHED|LANDED]
+		char buf[32] = {0};
+		if (std::sscanf(line.c_str(), "%*s %31s", buf) != 1)
+			std::strcpy(buf, "CRASHED");
+		SavedGame* sg = game->getSavedGame();
+		if (!sg) { _out += "err: no savedgame\n"; return; }
+		const RuleUfo* ru = 0;
+		const char* tries[] = { "STR_SMALL_SCOUT", "STR_MEDIUM_SCOUT", "STR_LARGE_SCOUT", "STR_BATTLESHIP" };
+		for (const char* t : tries) if ((ru = game->getMod()->getUfo(t))) break;
+		if (!ru) { _out += "err: no ufo rule found\n"; return; }
+		Ufo* u = new Ufo(ru, sg->getId("STR_UFO_UNIQUE"));
+		u->setId(sg->getId("STR_UFO"));
+		// motor kovani: her ufo'nun mission'i olmali (time30Minutes getMission() sansiz deref eder)
+		const RuleAlienMission* ram = 0;
+		const char* mtries[] = { "STR_ALIEN_RESEARCH", "STR_ALIEN_HARVEST", "STR_ALIEN_TERROR" };
+		for (const char* t : mtries) if ((ram = game->getMod()->getAlienMission(t))) break;
+		const UfoTrajectory* traj = game->getMod()->getUfoTrajectory("P0");
+		if (!ram) { _out += std::string("err: no mission rule (") + mtries[0] + ")\n"; delete u; return; }
+		if (!traj) { _out += "err: no P0 trajectory\n"; delete u; return; }
+		AlienMission* m = new AlienMission(*ram);
+		m->setId(sg->getId("STR_ALIEN_MISSION"));
+		m->setRace("STR_SECTOID");
+		m->setInterrupted(true); // wave spawn'i durdurur; mission sadece getMission() deref'ini karsilar
+		sg->getAlienMissions().push_back(m);
+		u->setMissionInfo(m, traj);
+		u->setStatus(std::string(buf) == "LANDED" ? Ufo::LANDED : Ufo::CRASHED);
+		// detected=false: missionsiz ufo popup'ta getMission() null -> crash olur
+		u->setSecondsRemaining(30 * 24 * 3600); // 30 gunluk kaza alani omru (yoksa aninda decay)
+		sg->getUfos()->push_back(u);
+		_out += "ok spawned ufo id=" + std::to_string(u->getId()) + " status=" + buf + "\n";
+		return;
+	}
+	if (line.compare(0, 7, "spotufo") == 0)
+	{
+		// test helper: mark a ufo detected so it appears on the globe: spotufo <targetId>
+		int tid = -1;
+		if (std::sscanf(line.c_str(), "%*s %d", &tid) != 1 || tid < 0)
+		{
+			_out += "err: usage spotufo <targetId>\n";
+			return;
+		}
+		SavedGame* sg = game->getSavedGame();
+		if (!sg) { _out += "err: no savedgame\n"; return; }
+		for (Ufo* u : *sg->getUfos())
+			if (u->getId() == tid) { u->setDetected(true); _out += "ok spotted id=" + std::to_string(tid) + "\n"; return; }
+		_out += "err: no ufo with that id\n";
+		return;
+	}
+	if (line.compare(0, 7, "bombard") == 0)
+	{
+		// T34: fire a missile-defense barrage (bridge hook for the InterceptState button).
+		int tid = -1;
+		if (std::sscanf(line.c_str(), "%*s %d", &tid) != 1 || tid < 0)
+		{
+			_out += "err: usage bombard <targetId>\n";
+			return;
+		}
+		SavedGame* sg = game->getSavedGame();
+		if (!sg) { _out += "err: no savedgame\n"; return; }
+		Target* tgt = 0;
+		for (Ufo* u : *sg->getUfos())
+			if (u->getId() == tid && (u->getStatus() == Ufo::CRASHED || u->getStatus() == Ufo::LANDED)) { tgt = u; break; }
+		if (!tgt)
+			for (MissionSite* m : *sg->getMissionSites())
+				if (m->getId() == tid) { tgt = m; break; }
+		if (!tgt) { _out += "err: no crashed/landed ufo or site with that id\n"; return; }
+		BaseFacility* best = 0;
+		for (Base* b : *sg->getBases())
+			for (BaseFacility* f : *b->getFacilities())
+				if (f->getRules()->getBombardmentShots() > 0 && f->getBuildTime() == 0 && f->getBombardmentLeft() > 0)
+					if (!best || f->getBombardmentLeft() > best->getBombardmentLeft()) best = f;
+		if (!best) { _out += "err: no bombardment shots left\n"; return; }
+		best->setBombardmentLeft(best->getBombardmentLeft() - 1);
+		int rounds = best->getRules()->getBombardmentRounds();
+		tgt->addBombardmentRounds(rounds > 0 ? rounds : 6);
+		_out += "ok target=" + std::to_string(tgt->getId()) + " barrage=" + std::to_string(tgt->getBombardmentRounds()) + " left=" + std::to_string(best->getBombardmentLeft()) + "\n";
+		return;
+	}
+	if (line.compare(0, 4, "date") == 0)
+	{
+		SavedGame* sg = game->getSavedGame();
+		if (!sg) { _out += "err: no savedgame\n"; return; }
+		_out += "ok turn=" + std::to_string(sg->getMonthsPassed()) + "\n";
+		return;
+	}
 	if (line.compare(0, 10, "baseitems") == 0)
 	{
 		// Geoscape: dump every base's stored items (name -> type:qty lines).
@@ -693,6 +780,18 @@ void UiBridge::handle(Game* game, const std::string& line)
 				out += "\"";
 				jsonEscape(f->getRules()->getType(), out);
 				out += "\"";
+			}
+			out += "],\"barrage\":[";
+			bool firstB = true;
+			for (BaseFacility* f : *b->getFacilities())
+			{
+				if (f->getRules()->getBombardmentShots() <= 0) continue;
+				if (!firstB) out += ",";
+				firstB = false;
+				out += "{\"type\":\"";
+				jsonEscape(f->getRules()->getType(), out);
+				out += "\",\"left\":" + std::to_string(f->getBombardmentLeft());
+				out += ",\"buildTime\":" + std::to_string(f->getBuildTime()) + "}";
 			}
 			out += "],\"items\":[";
 			const std::map<const RuleItem*, int>* c = b->getStorageItems()->getContents();
@@ -791,6 +890,7 @@ void UiBridge::handle(Game* game, const std::string& line)
 			out += ufoStatus[u->getStatus() <= Ufo::DESTROYED ? u->getStatus() : Ufo::DESTROYED];
 			out += "\",\"lat\":" + std::to_string(u->getLatitude());
 			out += ",\"lon\":" + std::to_string(u->getLongitude());
+			out += ",\"barrage\":" + std::to_string(u->getBombardmentRounds());
 			if (u->getMission()) out += ",\"mission\":" + std::to_string(u->getMission()->getId());
 			out += "}";
 		}
@@ -803,7 +903,8 @@ void UiBridge::handle(Game* game, const std::string& line)
 			out += ",\"name\":\""; jsonEscape(m->getName(lang), out);
 			out += "\",\"type\":\""; jsonEscape(m->getType(), out);
 			out += "\",\"lat\":" + std::to_string(m->getLatitude());
-			out += ",\"lon\":" + std::to_string(m->getLongitude()) + "}";
+			out += ",\"lon\":" + std::to_string(m->getLongitude());
+			out += ",\"barrage\":" + std::to_string(m->getBombardmentRounds()) + "}";
 		}
 		out += "],\"craft\":[";
 		for (size_t bi = 0; bi < save->getBases()->size(); ++bi)

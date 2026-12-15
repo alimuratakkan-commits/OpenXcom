@@ -77,6 +77,8 @@ private:
 	int _healthRecoveryPerDay = 0;
 	float _sickBayAbsoluteBonus, _sickBayRelativeBonus;
 	int _prisonType;
+	int _bombardmentShots = 0;
+	int _bombardmentRounds = 0;
 	int _rightClickActionType;
 	std::vector<VerticalLevel> _verticalLevels;
 	std::vector<const RuleBaseFacility*> _leavesBehindOnSell;
@@ -217,6 +219,10 @@ public:
 	float getSickBayRelativeBonus() const { return _sickBayRelativeBonus; }
 	/// Gets the prison type.
 	int getPrisonType() const;
+	/// Gets the number of geoscape bombardment shots per facility per month (0 = no bombardment).
+	int getBombardmentShots() const { return _bombardmentShots; }
+	/// Gets the number of battlescape artillery rounds per bombardment shot.
+	int getBombardmentRounds() const { return _bombardmentRounds; }
 	/// Gets the action type to perform on right click.
 	int getRightClickActionType() const;
 	/// Gets the vertical levels for this facility map generation.
