@@ -46,6 +46,8 @@
 #include "../Mod/RuleItem.h"
 #include "../Mod/RuleInventory.h"
 #include "../Mod/Mod.h"
+#include "../Mod/RuleGlobe.h"
+#include "../Mod/Texture.h"
 #include "../Mod/Armor.h"
 #include "../Savegame/Soldier.h"
 
@@ -705,6 +707,41 @@ void UiBridge::handle(Game* game, const std::string& line)
 		u->setSecondsRemaining(30 * 24 * 3600); // 30 gunluk kaza alani omru (yoksa aninda decay)
 		sg->getUfos()->push_back(u);
 		_out += "ok spawned ufo id=" + std::to_string(u->getId()) + " status=" + buf + "\n";
+		return;
+	}
+	if (line.compare(0, 11, "spawnterror") == 0)
+	{
+		// test helper: spawn a terror mission site at 0,0 (T34 barrage target).
+		SavedGame* sg = game->getSavedGame();
+		if (!sg) { _out += "err: no savedgame\n"; return; }
+		const RuleAlienMission* ram = game->getMod()->getAlienMission("STR_ALIEN_TERROR");
+		if (!ram) { _out += "err: no STR_ALIEN_TERROR mission rule\n"; return; }
+		const AlienDeployment* dep = game->getMod()->getDeployment(ram->getSiteType());
+		if (!dep && ram->getSiteType().empty())
+		{
+			// XCF-converted rules leave siteType empty; vanilla spawns sites via
+			// the mission area's texture randomDeployment (AlienMission.cpp:1434).
+			Texture* tex = game->getMod()->getGlobe() ? game->getMod()->getGlobe()->getTexture(0) : 0;
+			if (tex) dep = game->getMod()->getDeployment(tex->getRandomDeployment());
+			if (!dep) dep = game->getMod()->getDeployment("STR_TERROR_MISSION"); // vanilla terror deployment name
+		}
+		if (!dep) { _out += "err: no deployment for site type '" + ram->getSiteType() + "' | tex0:";
+			Texture* t0 = game->getMod()->getGlobe() ? game->getMod()->getGlobe()->getTexture(0) : 0;
+			_out += t0 ? (" rd='" + t0->getRandomDeployment() + "'") : " none";
+			_out += " | deployments:";
+			for (const std::string& dn : game->getMod()->getDeploymentsList()) _out += " " + dn;
+			_out += "\n"; return; }
+		MissionSite* s = new MissionSite(ram, dep, 0);
+		s->setLongitude(0.0);
+		s->setLatitude(0.0);
+		s->setId(sg->getId(dep->getMarkerName()));
+		s->setSecondsRemaining(30 * 24 * 3600);
+		s->setAlienRace("STR_SECTOID");
+		s->setTexture(0);
+		s->setDetected(true);
+		s->setCity("TESTVILLE");
+		sg->getMissionSites()->push_back(s);
+		_out += "ok spawned terror site id=" + std::to_string(s->getId()) + " siteType=" + ram->getSiteType() + "\n";
 		return;
 	}
 	if (line.compare(0, 7, "spotufo") == 0)
