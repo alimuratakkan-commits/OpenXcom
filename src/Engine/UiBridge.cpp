@@ -682,7 +682,7 @@ void UiBridge::handle(Game* game, const std::string& line)
 		SavedGame* sg = game->getSavedGame();
 		if (!sg) { _out += "err: no savedgame\n"; return; }
 		const RuleUfo* ru = 0;
-		const char* tries[] = { "STR_SMALL_SCOUT", "STR_MEDIUM_SCOUT", "STR_LARGE_SCOUT", "STR_BATTLESHIP" };
+		const char* tries[] = { "STR_MEDIUM_SCOUT", "STR_SMALL_SCOUT", "STR_LARGE_SCOUT", "STR_BATTLESHIP" };
 		for (const char* t : tries) if ((ru = game->getMod()->getUfo(t))) break;
 		if (!ru) { _out += "err: no ufo rule found\n"; return; }
 		Ufo* u = new Ufo(ru, sg->getId("STR_UFO_UNIQUE"));

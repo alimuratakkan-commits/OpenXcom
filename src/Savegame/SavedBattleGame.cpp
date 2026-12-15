@@ -1945,14 +1945,16 @@ void SavedBattleGame::processSupportStrikes()
 		}
 		else
 		{
-			// Airstrike: queued with turnsRemaining = 1; after this tick 0 = direct hit.
-			fired = strike.turnsRemaining == 0;
+			// Airstrike: queued with turnsRemaining >= 1; fires on the tick
+			// that brings it to 0 (T34 barrage staggers etas 1..3, so ticks
+			// above 0 must keep the strike alive, not drop it).
+			fired = strike.turnsRemaining <= 0;
 		}
 
 		if (!fired)
 		{
-			// Strike complete (or expired without a valid shot), remove from queue.
-			_supportStrikes.erase(_supportStrikes.begin() + static_cast<long>(i));
+			// Still inbound (multi-tick airstrike countdown); keep it queued.
+			++i;
 			continue;
 		}
 

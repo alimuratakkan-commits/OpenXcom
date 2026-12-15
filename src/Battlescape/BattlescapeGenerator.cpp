@@ -25,6 +25,7 @@
 #include "AIModule.h"
 #include "../Savegame/SavedGame.h"
 #include "../Savegame/SavedBattleGame.h"
+#include "../Engine/UiBridge.h"
 #include "../Savegame/Tile.h"
 #include "../Savegame/ItemContainer.h"
 #include "../Savegame/Base.h"
@@ -983,6 +984,82 @@ void BattlescapeGenerator::run()
 	if (!isPreview)
 	{
 		explodeOtherJunk();
+	}
+
+	// T34 P2: pre-battle bombardment barrage. Rounds accumulated on the
+	// geoscape target (defensive-facility fire, T34 P1) land as support
+	// strikes around the crash/site center during the first battle turns.
+	// Deterministic scatter: center first, then square rings outward.
+	if (!isPreview)
+	{
+		Target* barrageTarget = _ufo ? static_cast<Target*>(_ufo)
+			: static_cast<Target*>(_mission);
+		int rounds = barrageTarget ? barrageTarget->getBombardmentRounds() : 0;
+		if (rounds > 0)
+		{
+			// Center on the hostile cluster: on crash-site maps the aliens
+			// spawn in/on the wreck, which is what the defensive barrage is
+			// meant to pound. (_craftPos is the PLAYER's deployed craft block
+			// — centering there would shell our own landing zone.)
+			int cx = _mapsize_x / 2;
+			int cy = _mapsize_y / 2;
+			int cz = 0;
+			int sx = 0, sy = 0, sz = 0, n = 0;
+			for (std::vector<BattleUnit*>::const_iterator u = _save->getUnits()->begin();
+			     u != _save->getUnits()->end(); ++u)
+			{
+				if (*u == 0 || (*u)->getFaction() != 1) // FACTION_HOSTILE
+					continue;
+				Position p = (*u)->getPosition();
+				sx += p.x;
+				sy += p.y;
+				sz += p.z;
+				++n;
+			}
+			if (n > 0)
+			{
+				cx = sx / n;
+				cy = sy / n;
+				cz = sz / n;
+			}
+			std::vector<std::pair<int, int>> offsets;
+			offsets.push_back(std::make_pair(0, 0));
+			for (int r = 1; r <= 4; ++r)
+			{
+				for (int dy = -r; dy <= r; ++dy)
+				{
+					for (int dx = -r; dx <= r; ++dx)
+					{
+						if (std::max(std::abs(dx), std::abs(dy)) == r)
+							offsets.push_back(std::make_pair(dx, dy));
+					}
+				}
+				if (static_cast<int>(offsets.size()) >= rounds)
+					break;
+			}
+			RuleItem* shell = _game->getMod()->getItem("STR_HIGH_EXPLOSIVE", true);
+			if (shell)
+			{
+				for (int i = 0; i < rounds; ++i)
+				{
+					int x = std::max(0, std::min(_mapsize_x - 1, cx + offsets[i % offsets.size()].first));
+					int y = std::max(0, std::min(_mapsize_y - 1, cy + offsets[i % offsets.size()].second));
+					SupportStrike strike;
+					strike.kind = SupportStrike::AIRSTRIKE;
+					strike.target = Position(x, y, cz);
+					strike.turnsRemaining = 1 + (i % 3);
+					strike.weapon = shell->getType();
+					strike.hostile = false;
+					_save->addSupportStrike(strike);
+				}
+				barrageTarget->setBombardmentRounds(0);
+				std::string event = "{\"e\":\"barrage_queued\",\"rounds\":" + std::to_string(rounds)
+					+ ",\"x\":" + std::to_string(cx)
+					+ ",\"y\":" + std::to_string(cy)
+					+ ",\"z\":" + std::to_string(cz) + "}";
+				UiBridge::instance().battleEvent(event);
+			}
+		}
 	}
 }
 

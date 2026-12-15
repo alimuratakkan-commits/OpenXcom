@@ -70,6 +70,8 @@ public:
 	int getBombardmentRounds() const { return _bombardmentRounds; }
 	/// Adds pre-battle bombardment rounds to this target.
 	void addBombardmentRounds(int rounds) { _bombardmentRounds += rounds; }
+	/// Sets pre-battle bombardment rounds (consumed when battle starts).
+	void setBombardmentRounds(int rounds) { _bombardmentRounds = rounds; }
 	/// Gets the target's name.
 	virtual std::string getName(Language *lang) const;
 	/// Sets the target's name.
