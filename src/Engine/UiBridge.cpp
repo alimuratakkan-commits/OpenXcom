@@ -19,6 +19,8 @@
 #include "../Savegame/AlienMission.h"
 #include "../Savegame/MissionSite.h"
 #include "../Savegame/Base.h"
+#include "../Savegame/BaseFacility.h"
+#include "../Savegame/ItemContainer.h"
 #include "../Savegame/SavedBattleGame.h"
 #include "../Savegame/Node.h"
 #include "../Savegame/BattleUnit.h"
@@ -671,6 +673,91 @@ void UiBridge::handle(Game* game, const std::string& line)
 		return;
 	}
 
+	if (line.compare(0, 10, "baseitems") == 0)
+	{
+		// Geoscape: dump every base's stored items (name -> type:qty lines).
+		SavedGame* sg = game->getSavedGame();
+		if (!sg || sg->getBases()->empty()) { _out += "err: no bases\n"; return; }
+		std::string out = "{\"bases\":[";
+		for (size_t bi = 0; bi < sg->getBases()->size(); ++bi)
+		{
+			Base* b = (*sg->getBases())[bi];
+			if (bi) out += ",";
+			out += "{\"name\":\""; jsonEscape(b->getName(), out);
+			out += "\",\"facilities\":[";
+			bool firstF = true;
+			for (BaseFacility* f : *b->getFacilities())
+			{
+				if (!firstF) out += ",";
+				firstF = false;
+				out += "\"";
+				jsonEscape(f->getRules()->getType(), out);
+				out += "\"";
+			}
+			out += "],\"items\":[";
+			const std::map<const RuleItem*, int>* c = b->getStorageItems()->getContents();
+			bool first = true;
+			for (const auto& kv : *c)
+			{
+				if (kv.second <= 0) continue;
+				if (!first) out += ",";
+				first = false;
+				out += "{\"item\":\""; jsonEscape(kv.first->getType(), out);
+				out += "\",\"qty\":" + std::to_string(kv.second) + "}";
+			}
+			out += "]}";
+		}
+		out += "]}\n";
+		_out += out;
+		return;
+	}
+
+	if (line.compare(0, 6, "ground") == 0)
+	{
+		// list items on a tile: ground <x> <y> <z>
+		int x = 0, y = 0, z = 0;
+		if (std::sscanf(line.c_str(), "%*s %d %d %d", &x, &y, &z) != 3)
+		{
+			_out += "err: usage ground <x> <y> <z>\n";
+			return;
+		}
+		SavedBattleGame* save = game->getSavedGame() ? game->getSavedGame()->getSavedBattle() : nullptr;
+		if (!save) { _out += "err: no battle\n"; return; }
+		Tile* t = save->getTile(Position(x, y, z));
+		if (!t) { _out += "err: no tile\n"; return; }
+		std::string out = "[";
+		for (BattleItem* bi : *t->getInventory())
+		{
+			if (out.size() > 1) out += ",";
+			out += "{\"item\":\"";
+			jsonEscape(bi->getRules()->getType(), out);
+			out += "\",\"unit\":" + std::to_string(bi->getUnit() ? bi->getUnit()->getId() : 0) + "}";
+		}
+		out += "]\n";
+		_out += out;
+		return;
+	}
+
+	if (line.compare(0, 6, "addfac") == 0)
+	{
+		// test helper: add a facility to base 0: addfac <TYPE>
+		char buf[128] = {0};
+		if (std::sscanf(line.c_str(), "%*s %127s", buf) != 1)
+		{
+			_out += "err: usage addfac <TYPE>\n";
+			return;
+		}
+		SavedGame* sg = game->getSavedGame();
+		if (!sg || sg->getBases()->empty()) { _out += "err: no bases\n"; return; }
+		Base* b = (*sg->getBases())[0];
+		RuleBaseFacility* rule = game->getMod()->getBaseFacility(buf);
+		if (!rule) { _out += std::string("err: no facility rule ") + buf + "\n"; return; }
+		BaseFacility* f = new BaseFacility(rule, b);
+		b->getFacilities()->push_back(f);
+		_out += "ok added " + std::string(rule->getType()) + "\n";
+		return;
+	}
+
 	if (line.compare(0, 8, "missions") == 0)
 	{
 		static const char* ufoStatus[] = { "FLYING", "LANDED", "CRASHED", "DESTROYED", "IGNORE" };
@@ -1098,6 +1185,29 @@ void UiBridge::handle(Game* game, const std::string& line)
 		return;
 	}
 
+	if (line.compare(0, 5, "drop ") == 0)
+	{
+		// test helper: drop a hand item onto the unit's own tile (engine dropItem).
+		int unitId = 0;
+		char handBuf[16] = {0};
+		if (std::sscanf(line.c_str(), "drop %d %15s", &unitId, handBuf) != 2)
+		{
+			_out += "err: usage drop <unitId> <left|right>\n";
+			return;
+		}
+		BattlescapeGame* bg = topBattleGame(game);
+		if (!bg) { _out += "not in battlescape\n"; return; }
+		if (bg->isBusy()) { _out += "err: busy\n"; return; }
+		SavedBattleGame* save = game->getSavedGame()->getSavedBattle();
+		BattleUnit* u = findBattleUnit(save, unitId);
+		if (!u) { _out += "err: no such unit\n"; return; }
+		BattleItem* w = (std::strcmp(handBuf, "right") == 0) ? u->getRightHandWeapon() : u->getLeftHandWeapon();
+		if (!w) { _out += "err: hand empty\n"; return; }
+		bg->dropItem(u->getPosition(), w);
+		_out += "ok dropped " + w->getRules()->getType() + "\n";
+		return;
+	}
+
 	if (line.compare(0, 5, "give ") == 0)
 	{
 		// A3 test helper: create an item from the mod rules and put it on a battle unit.
@@ -1144,6 +1254,122 @@ void UiBridge::handle(Game* game, const std::string& line)
 		save->getItems()->push_back(item);
 		_out += "ok unit=" + std::to_string(unitId) + " item=" + rule->getType()
 			+ " slot=" + (item->getSlot() ? item->getSlot()->getId() : std::string("?")) + "\n";
+		return;
+	}
+
+	if (line.compare(0, 5, "take ") == 0)
+	{
+		// A3 test helper: move an item from a ground tile into a unit's inventory
+		// (no adjacency/TU check — pure state manipulation for scripted tests).
+		int unitId = 0, x = 0, y = 0, z = 0;
+		char itemBuf[64] = {0};
+		int n = std::sscanf(line.c_str(), "take %d %d %d %d %63s", &unitId, &x, &y, &z, itemBuf);
+		if (n < 4)
+		{
+			_out += "err: usage take <unitId> <x> <y> <z> [itemName]\n";
+			return;
+		}
+		BattlescapeGame* bg = topBattleGame(game);
+		if (!bg) { _out += "not in battlescape\n"; return; }
+		if (bg->isBusy()) { _out += "err: busy\n"; return; }
+		SavedBattleGame* save = game->getSavedGame()->getSavedBattle();
+		if (!save) { _out += "err: no battle\n"; return; }
+		BattleUnit* u = 0;
+		for (BattleUnit* bu : *save->getUnits())
+		{
+			if (bu->getId() == unitId) { u = bu; break; }
+		}
+		if (!u) { _out += "err: no unit with id " + std::to_string(unitId) + "\n"; return; }
+		Tile* t = save->getTile(Position(x, y, z));
+		if (!t || !t->getInventory()) { _out += "err: no tile\n"; return; }
+		BattleItem* item = 0;
+		const bool byName = (n == 5);
+		for (BattleItem* it : *t->getInventory())
+		{
+			if (!byName || it->getRules()->getType() == std::string(itemBuf)) { item = it; break; }
+		}
+		if (!item) { _out += "err: no matching item on tile\n"; return; }
+		t->removeItem(item);
+		bool placed = false;
+		for (const auto& kv : *game->getMod()->getInventories())
+		{
+			if (!kv.second->isRightHand() && !kv.second->isLeftHand())
+				continue;
+			if (u->fitItemToInventory(kv.second, item)) { placed = true; break; }
+		}
+		if (!placed)
+			placed = u->addItem(item, game->getMod(), false, true);
+		if (!placed)
+		{
+			t->addItem(item, game->getMod()->getInventory("STR_GROUND"));
+			_out += "err: no room on unit " + std::to_string(unitId) + "\n";
+			return;
+		}
+		item->setTile(0);
+		_out += "ok took " + item->getRules()->getType()
+			+ " slot=" + (item->getSlot() ? item->getSlot()->getId() : std::string("?")) + "\n";
+		return;
+	}
+
+	if (line.compare(0, 5, "stun ") == 0)
+	{
+		// A3 test helper: apply DT_STUN damage through the real BattleUnit::damage()
+		// pipeline; if the stun threshold is crossed, finish the knockout exactly
+		// like UnitDieBState does (instaFalling -> STATUS_UNCONSCIOUS).
+		int unitId = 0, power = 100;
+		int n = std::sscanf(line.c_str(), "stun %d %d", &unitId, &power);
+		if (n < 1)
+		{
+			_out += "err: usage stun <unitId> [power]\n";
+			return;
+		}
+		BattlescapeGame* bg = topBattleGame(game);
+		if (!bg) { _out += "not in battlescape\n"; return; }
+		if (bg->isBusy()) { _out += "err: busy\n"; return; }
+		SavedBattleGame* save = game->getSavedGame()->getSavedBattle();
+		if (!save) { _out += "err: no battle\n"; return; }
+		BattleUnit* u = 0;
+		for (BattleUnit* bu : *save->getUnits())
+		{
+			if (bu->getId() == unitId) { u = bu; break; }
+		}
+		if (!u) { _out += "err: no unit with id " + std::to_string(unitId) + "\n"; return; }
+		if (u->isOut())
+		{
+			_out += "ok already out (status=" + std::to_string((int)u->getStatus()) + ")\n";
+			return;
+		}
+		BattleActionAttack attack;
+		attack.type = BA_NONE;
+		u->damage(Position(0, 0, 1), power, game->getMod()->getDamageType(DT_STUN), save, attack);
+		if (u->getHealth() > 0 && u->getStunlevel() >= u->getHealth() && u->getStatus() != STATUS_UNCONSCIOUS)
+		{
+			// replicate UnitDieBState::convertUnitToCorpse() knockout path:
+			// drop inventory, unlink tile, spawn unconscious-body items linked to the unit.
+			Position lastPos = u->getPosition();
+			u->setDirection(3);
+			u->instaFalling();
+			if (u->getTile())
+			{
+				bg->getTileEngine()->itemDropInventory(u->getTile(), u);
+			}
+			u->setTile(nullptr, save);
+			int size = u->getArmor()->getSize();
+			int i = size * size - 1;
+			for (int y = size - 1; y >= 0; --y)
+			{
+				for (int x = size - 1; x >= 0; --x)
+				{
+					BattleItem* body = save->createItemForTile(u->getArmor()->getCorpseBattlescape()[i], nullptr, u);
+					bg->dropItem(lastPos + Position(x, y, 0), body, false);
+					--i;
+				}
+			}
+			bg->getTileEngine()->recalculateFOV();
+		}
+		_out += "ok stun=" + std::to_string(u->getStunlevel())
+			+ " hp=" + std::to_string(u->getHealth())
+			+ " status=" + std::to_string((int)u->getStatus()) + "\n";
 		return;
 	}
 
@@ -1762,8 +1988,15 @@ void UiBridge::handle(Game* game, const std::string& line)
 		bg->primaryAction(u->getPosition()); // select
 		BattleUnit* sel = save->getSelectedUnit();
 		if (!sel || sel->getId() != id) { _out += "err: select failed\n"; return; }
-		BattleItem* w = sel->getRightHandWeapon();
-		if (!w) { _out += "err: empty right hand\n"; return; }
+		// Shoot from the hand holding a firearm (launcher in the left hand
+		// with ammo in the right is a valid loadout; getRightHandWeapon alone
+		// would miss it).
+		BattleItem* w = 0;
+		for (BattleItem* cand : { sel->getRightHandWeapon(), sel->getLeftHandWeapon() })
+		{
+			if (cand && cand->getRules()->getBattleType() == BT_FIREARM) { w = cand; break; }
+		}
+		if (!w) { _out += "err: no firearm in hands\n"; return; }
 		BattleAction* ca = bg->getCurrentAction();
 		ca->type = t;
 		ca->actor = sel;
@@ -1776,7 +2009,7 @@ void UiBridge::handle(Game* game, const std::string& line)
 		if (!ca->haveTU(&tuErr))
 		{
 			bg->cancelCurrentAction();
-			_out += "err: " + tuErr + "\n";
+			_out += "err: " + (tuErr.empty() ? std::string("no TU cost for action") : tuErr) + "\n";
 			return;
 		}
 		// B3: validate with the engine's OWN queries before committing, so
