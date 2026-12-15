@@ -37,6 +37,8 @@
 #include "../Geoscape/GeoscapeState.h"
 #include "../Battlescape/Pathfinding.h"
 #include "../Battlescape/TileEngine.h"
+#include "../Battlescape/ProjectileFlyBState.h"
+#include "../Battlescape/Projectile.h"
 #include "../Battlescape/ExplosionBState.h"
 #include "../Savegame/BattleItem.h"
 #include "../Mod/RuleItem.h"
@@ -1811,6 +1813,137 @@ void UiBridge::handle(Game* game, const std::string& line)
 			return;
 		}
 		bg->primaryAction(tgt->getPosition());
+		_out += "ok\n";
+		return;
+	}
+
+	if (line.compare(0, 6, "throw ") == 0)
+	{
+		// T31: throw <unitId> <x> <y> <z> [left|right] with pre-validation.
+		// Mirrors the engine's own gates (range + discrete-curvature landing
+		// check) so a bad target reports an error instead of the silent
+		// STR_UNABLE_TO_THROW_HERE pop inside ProjectileFlyBState::execute.
+		int id = 0, x = 0, y = 0, z = 0;
+		char hand[8] = {0};
+		int cnt = std::sscanf(line.c_str(), "throw %d %d %d %d %7s", &id, &x, &y, &z, hand);
+		if (cnt < 4)
+		{
+			_out += "err: usage throw <unitId> <x> <y> <z> [left|right]\n";
+			return;
+		}
+		BattlescapeGame* bg = topBattleGame(game);
+		if (!bg) { _out += "not in battlescape\n"; return; }
+		if (bg->isBusy()) { _out += "err: busy\n"; return; }
+		SavedBattleGame* save = game->getSavedGame()->getSavedBattle();
+		BattleUnit* u = findBattleUnit(save, id);
+		if (!u) { _out += "err: no such unit\n"; return; }
+		bg->cancelCurrentAction();
+		bg->primaryAction(u->getPosition()); // select
+		BattleUnit* sel = save->getSelectedUnit();
+		if (!sel || sel->getId() != id) { _out += "err: select failed\n"; return; }
+		// Hand: explicit, else first hand holding a throwable item.
+		BattleItem* w = 0;
+		if (hand[0] == 'l') w = sel->getLeftHandWeapon();
+		else if (hand[0] == 'r') w = sel->getRightHandWeapon();
+		else
+		{
+			for (BattleItem* cand : { sel->getLeftHandWeapon(), sel->getRightHandWeapon() })
+			{
+				if (cand && cand->getRules()->getCostThrow().Time > 0) { w = cand; break; }
+			}
+			if (!w) w = sel->getLeftHandWeapon() ? sel->getLeftHandWeapon() : sel->getRightHandWeapon();
+		}
+		if (!w) { bg->cancelCurrentAction(); _out += "err: empty hand\n"; return; }
+		if (w->getRules()->getCostThrow().Time == 0)
+		{
+			bg->cancelCurrentAction();
+			_out += "err: item not throwable\n";
+			return;
+		}
+		BattleAction* ca = bg->getCurrentAction();
+		ca->type = BA_THROW;
+		ca->actor = sel;
+		ca->weapon = w;
+		ca->skillRules = nullptr;
+		ca->waypoints.clear();
+		ca->target = Position(-1, -1, -1);
+		ca->targeting = true;
+		ca->updateTU();
+		std::string tuErr;
+		if (!ca->haveTU(&tuErr))
+		{
+			bg->cancelCurrentAction();
+			_out += "err: " + tuErr + "\n";
+			return;
+		}
+		Position tpos(x, y, z);
+		ca->target = tpos; // validThrowRange reads action->target
+		TileEngine* te = save->getTileEngine();
+		Tile* ttile = save->getTile(tpos);
+		if (!ttile)
+		{
+			bg->cancelCurrentAction();
+			_out += "err: target tile invalid\n";
+			return;
+		}
+		// Same strength/weight range gate ProjectileFlyBState::init uses.
+		Position originVoxel = te->getOriginVoxel(*ca, save->getTile(sel->getPosition()));
+		if (!ProjectileFlyBState::validThrowRange(ca, originVoxel, ttile, save->getDepth()))
+		{
+			bg->cancelCurrentAction();
+			_out += "err: out of throw range (strength/weight)\n";
+			return;
+		}
+		// Landing-tile blocking check (same condition as TileEngine::validateThrow).
+		if (ttile->getMapData(O_OBJECT)
+			&& ttile->getMapData(O_OBJECT)->getTUCost(MT_WALK) == Pathfinding::INVALID_MOVE_COST
+			&& !(ttile->isBigWall()
+				&& (ttile->getMapData(O_OBJECT)->getBigWall() < 1
+					|| ttile->getMapData(O_OBJECT)->getBigWall() > 3)))
+		{
+			bg->cancelCurrentAction();
+			_out += "err: landing tile blocked\n";
+			return;
+		}
+		// Dry-run of validateThrow's discrete curvature search (no obstacle
+		// side effects). If no arc lands exactly on the target tile, report
+		// where the first non-out-of-bounds arc would land instead.
+		Position targetVoxel = tpos.toVoxel() + Position(8, 8, (1 + -ttile->getTerrainLevel()));
+		double curvature = std::max(0.48, 1.73 / sqrt(sqrt((double)sel->getBaseStats()->strength / (double)w->getTotalWeight())) + (sel->isKneeled() ? 0.1 : 0.0));
+		std::vector<Position> traj;
+		traj.resize(16 * 20);
+		bool found = false;
+		Position miss(-1, -1, -1);
+		double c = curvature;
+		while (!found && c < 5.0)
+		{
+			traj.clear();
+			int test = te->calculateParabolaVoxel(originVoxel, targetVoxel, true, &traj, sel, c, Position(0, 0, 0));
+			Position tilePos = Projectile::getPositionFromEnd(traj, Projectile::ItemDropVoxelOffset).toTile();
+			if (test != V_OUTOFBOUNDS && tilePos == tpos) found = true;
+			else
+			{
+				if (test != V_OUTOFBOUNDS && miss.x < 0) miss = tilePos;
+				c += 0.5;
+			}
+		}
+		if (!found)
+		{
+			bg->cancelCurrentAction();
+			std::string m = "err: no arc lands on target";
+			if (miss.x >= 0)
+				m += " (would land at " + std::to_string(miss.x) + "," + std::to_string(miss.y) + "," + std::to_string(miss.z) + ")";
+			_out += m + "\n";
+			return;
+		}
+		// Arm the fuse exactly like SkillMenuState does for player throws
+		// (BT_GRENADE: instant fuse); without this the bomb lands inert.
+		if (w->getRules()->getBattleType() == BT_GRENADE)
+		{
+			w->setFuseTimer(0);
+			w->setFuseEnabled(true);
+		}
+		bg->primaryAction(tpos);
 		_out += "ok\n";
 		return;
 	}
