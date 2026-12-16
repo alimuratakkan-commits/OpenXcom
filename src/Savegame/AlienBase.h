@@ -91,6 +91,8 @@ public:
 	void addPowSoldier(int id);
 	/// Removes a POW soldier ID from this base.
 	void removePowSoldier(int id);
+	/// Clears all POW soldier IDs from this base.
+	void clearPowSoldiers();
 
 };
 

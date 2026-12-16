@@ -742,6 +742,55 @@ void UiBridge::handle(Game* game, const std::string& line)
 		_out += "ok spawned ufo id=" + std::to_string(u->getId()) + " status=" + buf + "\n";
 		return;
 	}
+	if (line.compare(0, 9, "movecraft") == 0)
+	{
+		// test helper: teleport a craft to lat,lon (keeps destination).
+		// usage: movecraft <craftId> <lat,lon>
+		SavedGame* sg = game->getSavedGame();
+		if (!sg) { _out += "err: no savedgame\n"; return; }
+		int cid = -1; double la = 999, lo = 999;
+		if (std::sscanf(line.c_str(), "%*s %d %lf,%lf", &cid, &la, &lo) != 3 || cid < 0)
+		{
+			_out += "err: usage movecraft <craftId> <lat,lon>\n";
+			return;
+		}
+		for (Base* b : *sg->getBases())
+		for (Craft* c : *b->getCrafts())
+		{
+			if (c->getId() == cid)
+			{
+				c->setLatitude(la * M_PI / 180.0);
+				c->setLongitude(lo * M_PI / 180.0);
+				_out += "ok moved craft id=" + std::to_string(cid) + " to " + std::to_string(la) + "," + std::to_string(lo) + "\n";
+				return;
+			}
+		}
+		_out += "err: no craft with that id\n";
+		return;
+	}
+	if (line.compare(0, 9, "spotbase ") == 0)
+	{
+		// test helper: mark an alien base discovered so crafts can assault it.
+		SavedGame* sg = game->getSavedGame();
+		if (!sg) { _out += "err: no savedgame\n"; return; }
+		int bid = -1;
+		if (std::sscanf(line.c_str(), "%*s %d", &bid) != 1 || bid < 0)
+		{
+			_out += "err: usage spotbase <baseId>\n";
+			return;
+		}
+		for (AlienBase* ab : *sg->getAlienBases())
+		{
+			if (ab->getId() == bid)
+			{
+				ab->setDiscovered(true);
+				_out += "ok spotted alienbase id=" + std::to_string(bid) + "\n";
+				return;
+			}
+		}
+		_out += "err: no alienbase with that id\n";
+		return;
+	}
 	if (line.compare(0, 10, "spawnbase ") == 0)
 	{
 		// test helper: spawn an alien base with the given deployment at a random spot.
@@ -749,6 +798,10 @@ void UiBridge::handle(Game* game, const std::string& line)
 		if (!sg) { _out += "err: no savedgame\n"; return; }
 		std::string depName = line.substr(10);
 		while (!depName.empty() && depName.back() == '\r') depName.pop_back();
+		double plat = 999, plon = 999;
+		char depbuf[64] = "";
+		if (std::sscanf(depName.c_str(), "%63s %lf,%lf", depbuf, &plat, &plon) >= 1)
+			depName = depbuf;
 		const AlienDeployment* dep = game->getMod()->getDeployment(depName, false);
 		if (!dep)
 		{
@@ -758,11 +811,22 @@ void UiBridge::handle(Game* game, const std::string& line)
 			return;
 		}
 		AlienBase* ab = new AlienBase(const_cast<AlienDeployment*>(dep), sg->getMonthsPassed());
-		ab->setLatitude(RNG::generate(0, 179));
-		ab->setLongitude(RNG::generate(0, 359));
-		ab->setAlienRace(dep->getRace());
+		if (plat > -90.0 && plat < 90.0 && plon > -0.001 && plon < 360.0)
+		{
+			ab->setLatitude(plat * M_PI / 180.0);
+			ab->setLongitude(plon * M_PI / 180.0);
+		}
+		else
+		{
+			ab->setLatitude(RNG::generate(-80, 80) * M_PI / 180.0);
+			ab->setLongitude(RNG::generate(0, 359) * M_PI / 180.0);
+		}
+		std::string raceName = dep->getRace();
+		if (!game->getMod()->getAlienRace(raceName) && !game->getMod()->getAlienRacesList().empty())
+			raceName = game->getMod()->getAlienRacesList().front();
+		ab->setAlienRace(raceName);
 		sg->getAlienBases()->push_back(ab);
-		_out += "ok alienbase dep=" + dep->getType() + " latlon=" + std::to_string(ab->getLatitude()) + "," + std::to_string(ab->getLongitude()) + "\n";
+		_out += "ok alienbase id=" + std::to_string(ab->getId()) + " dep=" + dep->getType() + " race=" + raceName + " latlon=" + std::to_string(ab->getLatitude()) + "," + std::to_string(ab->getLongitude()) + "\n";
 		return;
 	}
 	if (line.compare(0, 11, "spawnterror") == 0)
@@ -804,13 +868,13 @@ void UiBridge::handle(Game* game, const std::string& line)
 	{
 		// test helper: launch a ready craft at a mission site, engine-level
 		// (same effect as ConfirmDestinationState OK: setDestination + STR_OUT).
-		// usage: engage <siteId> [craftName]
+		// usage: engage <targetId> [craftName]  (mission site OR alien base)
 		int sid = -1;
 		char cname[64] = "";
 		int got = std::sscanf(line.c_str(), "%*s %d %63s", &sid, cname);
 		if (got < 1 || sid < 0)
 		{
-			_out += "err: usage engage <siteId> [craftName]\n";
+			_out += "err: usage engage <targetId> [craftName]\n";
 			return;
 		}
 		SavedGame* sg = game->getSavedGame();
@@ -818,7 +882,13 @@ void UiBridge::handle(Game* game, const std::string& line)
 		MissionSite* site = 0;
 		for (MissionSite* m : *sg->getMissionSites())
 			if (m->getId() == sid) { site = m; break; }
-		if (!site) { _out += "err: no site with that id\n"; return; }
+		Target* target = site;
+		if (!target)
+		{
+			for (AlienBase* ab : *sg->getAlienBases())
+				if (ab->getId() == sid) { target = ab; break; }
+		}
+		if (!target) { _out += "err: no target with that id\n"; return; }
 		for (Base* b : *sg->getBases())
 		{
 			for (Craft* c : *b->getCrafts())
@@ -827,9 +897,9 @@ void UiBridge::handle(Game* game, const std::string& line)
 					continue;
 				if (got < 2 && c->getStatus() != "STR_READY")
 					continue;
-				c->setDestination(site);
+				c->setDestination(target);
 				c->setStatus("STR_OUT");
-				_out += "ok engaged " + c->getName(game->getLanguage()) + " -> site id=" + std::to_string(sid) + "\n";
+				_out += "ok engaged " + c->getName(game->getLanguage()) + " -> target id=" + std::to_string(sid) + "\n";
 				return;
 			}
 		}
@@ -1394,6 +1464,23 @@ void UiBridge::handle(Game* game, const std::string& line)
 		if (bg->isBusy()) { _out += "err: busy\n"; return; }
 		bg->requestEndTurn(false);
 		_out += "ok\n";
+		return;
+	}
+
+	if (line.compare(0, 12, "killhostiles") == 0)
+	{
+		SavedBattleGame* battle = game->getSavedGame() ? game->getSavedGame()->getSavedBattle() : nullptr;
+		if (!battle) { _out += "not in battlescape\n"; return; }
+		int n = 0;
+		for (BattleUnit* u : *battle->getUnits())
+		{
+			if (u->getFaction() == FACTION_HOSTILE && u->getStatus() < STATUS_IGNORE_ME)
+			{
+				u->instaKill();
+				++n;
+			}
+		}
+		_out += "ok killed " + std::to_string(n) + "\n";
 		return;
 	}
 

@@ -254,4 +254,9 @@ void AlienBase::removePowSoldier(int id)
 	}
 }
 
+void AlienBase::clearPowSoldiers()
+{
+	_powSoldiers.clear();
+}
+
 }

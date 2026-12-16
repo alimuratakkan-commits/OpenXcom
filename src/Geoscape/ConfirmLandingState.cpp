@@ -183,7 +183,7 @@ std::string ConfirmLandingState::checkStartingCondition()
 	else if (b != 0)
 	{
 		AlienRace *race = _game->getMod()->getAlienRace(b->getAlienRace());
-		ruleDeploy = _game->getMod()->getDeployment(race->getBaseCustomMission());
+		if (race) ruleDeploy = _game->getMod()->getDeployment(race->getBaseCustomMission());
 		if (!ruleDeploy) ruleDeploy = _game->getMod()->getDeployment(b->getDeployment()->getType());
 	}
 	else
@@ -295,7 +295,8 @@ void ConfirmLandingState::btnYesClick(Action *)
 		bgame->setMissionType(b->getDeployment()->getType());
 		bgen.setAlienBase(b);
 		bgen.setAlienRace(b->getAlienRace());
-		bgen.setAlienCustomDeploy(_game->getMod()->getDeployment(race->getBaseCustomDeploy()), _game->getMod()->getDeployment(race->getBaseCustomMission()));
+		if (race)
+			bgen.setAlienCustomDeploy(_game->getMod()->getDeployment(race->getBaseCustomDeploy()), _game->getMod()->getDeployment(race->getBaseCustomMission()));
 		bgen.setWorldTexture(0, _globeTexture);
 	}
 	else

@@ -1417,6 +1417,20 @@ void DebriefingState::prepareDebriefing()
 				{
 					addStat(objectiveCompleteText, 1, objectiveCompleteScore);
 				}
+				if (!ab->getPowSoldiers().empty())
+				{
+					_stats.push_back(new DebriefingStat("STR_POW_RESCUED", false));
+				}
+				for (int pid : ab->getPowSoldiers())
+				{
+					Soldier* ps = save->getSoldier(pid);
+					if (ps)
+					{
+						ps->setPow(false);
+						addStat("STR_POW_RESCUED", 1, 0);
+					}
+				}
+				ab->clearPowSoldiers();
 				save->clearLinksForAlienBase(ab, _game->getMod());
 				delete ab;
 				save->getAlienBases()->erase(abIt);
