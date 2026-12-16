@@ -1,0 +1,43 @@
+name: Build macOS (manual)
+on:
+  workflow_dispatch:
+  push:
+    branches: [mac-build]
+jobs:
+  macos:
+    name: macOS universal
+    runs-on: macos-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup environment
+        run: |
+          echo "DATEVERSION=`git log -1 --date=format:\"%Y-%m-%d %H:%M\" --format=\"%ad\"`" >> $GITHUB_ENV
+          echo "CMAKE_BUILD_PARALLEL_LEVEL=`getconf _NPROCESSORS_ONLN 2>/dev/null || getconf NPROCESSORS_ONLN 2>/dev/null || echo 3`" >> $GITHUB_ENV
+
+      - name: Setup version info
+        run: sed -i '' "s|OPENXCOM_VERSION_GIT \"[^\"]*\"|OPENXCOM_VERSION_GIT \" git ${{ env.DATEVERSION }}\"|" src/version.h
+
+      - name: Install libraries (macOS)
+        uses: melusina-org/setup-macports@v1
+        with:
+          parameters: scripts/macports-config.yml
+
+      - name: Compile source code
+        run: |
+          cmake . -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH=/opt/local -G Ninja -B build -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64"
+          cmake --build build
+
+      - name: Create an archive with .app in it
+        run: |
+          mkdir artifacts
+          ditto -c -k --sequesterRsrc --keepParent build/openxcom.app artifacts/openxcom_mac.zip
+
+      - name: Archive artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: openxcom_macos
+          path: artifacts/openxcom_mac.zip
