@@ -945,6 +945,14 @@ void BattlescapeGenerator::run()
 	if (!isPreview)
 	{
 		applyBattleStartEquipment();
+		// T33-P4: POWs must stay unarmed even if battle-start equipment re-gears them
+		for (BattleUnit* pu : _powInjected)
+		{
+			pu->removeSpecialWeapons(_save);
+			std::vector<BattleItem*> pinv = *pu->getInventory();
+			for (BattleItem* item : pinv)
+				_save->removeItem(item);
+		}
 		applySupportBudget();
 		// A9/A10: battle-wide radio command quota = max commandsPerBattle among
 		// command radios actually carried by player units (shared, not per-unit).
@@ -1328,6 +1336,33 @@ void BattlescapeGenerator::deployXCOM(const RuleStartingCondition* startingCondi
 				if (unit && !_save->getSelectedUnit())
 					_save->setSelectedUnit(unit);
 			}
+		}
+	}
+
+	// T33-P4: inject POWs held by the target alien base as unarmed, wounded XCOM units
+	if (_alienBase != 0 && _craft != 0)
+	{
+		for (int pid : _alienBase->getPowSoldiers())
+		{
+			Soldier* ps = _game->getSavedGame()->getSoldier(pid);
+			if (!ps)
+				continue;
+			const std::vector<Soldier*>* dead = _game->getSavedGame()->getDeadSoldiers();
+			if (std::find(dead->begin(), dead->end(), ps) != dead->end())
+				continue;
+			// wounded in captivity: battlescape HP derives from healthMissing (ctor :240)
+			ps->setHealthMissing(std::max(1, (int)ps->getCurrentStats()->health / 2));
+			BattleUnit* unit = addXCOMUnit(new BattleUnit(_game->getMod(), ps, _save->getDepth(), startingCondition));
+			if (!unit)
+				continue;
+			// captured soldiers were stripped of their gear
+			unit->removeSpecialWeapons(_save);
+			std::vector<BattleItem*> inventory = *unit->getInventory();
+			for (BattleItem* item : inventory)
+				_save->removeItem(item);
+			_powInjected.push_back(unit);
+			if (!_save->getSelectedUnit())
+				_save->setSelectedUnit(unit);
 		}
 	}
 

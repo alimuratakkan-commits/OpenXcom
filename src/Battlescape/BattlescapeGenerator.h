@@ -64,6 +64,7 @@ private:
 	Base *_base;
 	MissionSite *_mission;
 	AlienBase *_alienBase;
+	std::vector<BattleUnit*> _powInjected; // T33-P4: disarmed after battle-start equipment
 	RuleTerrain *_terrain, *_baseTerrain, *_globeTerrain, *_alternateTerrain;
 	int _mapsize_x, _mapsize_y, _mapsize_z;
 	Texture *_missionTexture, *_globeTexture;

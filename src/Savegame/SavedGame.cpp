@@ -2997,6 +2997,7 @@ bool SavedGame::isUfoOnIgnoreList(int ufoId)
  */
 std::vector<Soldier*>::iterator SavedGame::killSoldier(bool resetArmor, Soldier *soldier, BattleUnitKills *cause)
 {
+	soldier->setPow(false); // T33-P4: dead soldiers must not linger in POW bookkeeping
 	if (resetArmor)
 	{
 		// OXCE: soldiers are buried in their default armor (...nicer stats in the Memorial GUI; no free armor if resurrected)
