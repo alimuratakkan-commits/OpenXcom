@@ -2206,6 +2206,10 @@ bool Craft::validateArmorChange(int sizeFrom, int sizeTo) const
  */
 CraftPlacementErrors Craft::validateAddingSoldier(int space, const Soldier* s) const
 {
+	if (s->isPow())
+	{
+		return CPE_SoldierPOW;
+	}
 	if (space < s->getArmor()->getTotalSize())
 	{
 		return CPE_NotEnoughSpace;

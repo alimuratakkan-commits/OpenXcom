@@ -1633,7 +1633,8 @@ void DebriefingState::prepareDebriefing()
 						soldier->setTransformedArmor(0);
 
 						bunit->getStatistics()->MIA = true;
-						save->killSoldier(true, soldier);
+						soldier->setPow(true);
+						soldier->setCraft(0); // POW mürettebat uçağında kalırsa bir sonraki görevde tekrar muharebeye deploy edilir
 					}
 				}
 			}

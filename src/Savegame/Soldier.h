@@ -88,6 +88,7 @@ private:
 	SoldierDiary *_diary;
 	std::string _statString;
 	bool _corpseRecovered;
+	bool _pow;
 	std::map<std::string, int> _previousTransformations, _transformationBonuses;
 	std::vector<const RuleSoldierBonus*> _bonusCache;
 	ScriptValues<Soldier> _scriptValues;
@@ -285,6 +286,10 @@ public:
 	void setReturnToTrainingWhenHealed(bool returnToTrainingWhenHealed);
 	/// Sets whether the soldier's body was recovered from a battle
 	void setCorpseRecovered(bool corpseRecovered);
+	/// Returns whether the soldier is a prisoner of war
+	bool isPow() const;
+	/// Sets whether the soldier is a prisoner of war
+	void setPow(bool pow);
 	/// Gets the previous transformations performed on this soldier
 	std::map<std::string, int> &getPreviousTransformations();
 	/// Returns whether the unit is eligible for a certain transformation

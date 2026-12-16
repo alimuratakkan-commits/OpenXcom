@@ -58,6 +58,7 @@ enum CraftPlacementErrors : int
 	CPE_SoldierGroupNotAllowed = 8,
 	CPE_SoldierGroupNotSame = 9,
 	CPE_ArmorGroupNotAllowed = 10,
+	CPE_SoldierPOW = 11,
 };
 
 typedef std::pair<Position, int> SoldierDeploymentData;

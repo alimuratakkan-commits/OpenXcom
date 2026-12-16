@@ -965,6 +965,71 @@ void UiBridge::handle(Game* game, const std::string& line)
 		return;
 	}
 
+	if (line == "pow")
+	{
+		// List all POW soldiers across all bases
+		SavedGame* sg = game->getSavedGame();
+		if (!sg || sg->getBases()->empty()) { _out += "err: no bases\n"; return; }
+		std::string out = "{\"pow\":[";
+		bool first = true;
+		for (size_t bi = 0; bi < sg->getBases()->size(); ++bi)
+		{
+			Base* b = (*sg->getBases())[bi];
+			for (Soldier* s : *b->getSoldiers())
+			{
+				if (s->isPow())
+				{
+					if (!first) out += ",";
+					first = false;
+					std::string nm;
+					jsonEscape(s->getName(), nm);
+					out += "{\"id\":" + std::to_string(s->getId());
+					out += ",\"name\":\"" + nm + "\"";
+					out += ",\"base\":\""; jsonEscape(b->getName(), out); out += "\"}";
+				}
+			}
+		}
+		out += "]}";
+		_out += out + "\n";
+		return;
+	}
+
+	if (line.compare(0, 7, "setpow ") == 0)
+	{
+		// Test hook: mark a soldier as POW by ID
+		int soldierId = 0;
+		if (std::sscanf(line.c_str(), "%*s %d", &soldierId) != 1 || soldierId <= 0)
+		{
+			_out += "err: usage setpow <soldierId>\n";
+			return;
+		}
+		SavedGame* sg = game->getSavedGame();
+		if (!sg || sg->getBases()->empty()) { _out += "err: no bases\n"; return; }
+		for (Base* b : *sg->getBases())
+		{
+			for (Soldier* s : *b->getSoldiers())
+			{
+				if (s->getId() == soldierId)
+				{
+					if (s->isPow())
+					{
+						_out += "err: already pow\n";
+					}
+					else
+					{
+						s->setPow(true);
+						std::string name = s->getName();
+						jsonEscape(name, name);
+						_out += "ok pow id=" + std::to_string(soldierId) + " name=" + name + "\n";
+					}
+					return;
+				}
+			}
+		}
+		_out += "err: soldier not found\n";
+		return;
+	}
+
 	if (line.compare(0, 8, "missions") == 0)
 	{
 		static const char* ufoStatus[] = { "FLYING", "LANDED", "CRASHED", "DESTROYED", "IGNORE" };

@@ -56,7 +56,7 @@ Soldier::Soldier(RuleSoldier *rules, Armor *armor, int nationality, int id) :
 	_gender(GENDER_MALE), _look(LOOK_BLONDE), _lookVariant(0), _missions(0), _kills(0), _stuns(0),
 	_recentlyPromoted(false), _psiTraining(false), _training(false), _returnToTrainingWhenHealed(false),
 	_armor(armor), _replacedArmor(0), _transformedArmor(0), _personalEquipmentArmor(nullptr), _death(0), _diary(new SoldierDiary()),
-	_corpseRecovered(false)
+	_corpseRecovered(false), _pow(false)
 {
 	if (id != 0)
 	{
@@ -241,6 +241,7 @@ void Soldier::load(const YAML::YamlNodeReader& node, const Mod *mod, SavedGame *
 	}
 	calcStatString(mod->getStatStrings(), (Options::psiStrengthEval && save->isResearched(mod->getPsiRequirements())));
 	reader.tryRead("corpseRecovered", _corpseRecovered);
+	reader.tryRead("pow", _pow);
 	reader.tryRead("previousTransformations", _previousTransformations);
 	reader.tryRead("transformationBonuses", _transformationBonuses);
 
@@ -339,6 +340,8 @@ void Soldier::save(YAML::YamlNodeWriter writer, const ScriptGlobal *shared) cons
 	}
 	if (_corpseRecovered)
 		writer.write("corpseRecovered", _corpseRecovered);
+	if (_pow)
+		writer.write("pow", _pow);
 	if (!_previousTransformations.empty())
 		writer.write("previousTransformations", _previousTransformations);
 	if (!_transformationBonuses.empty())
@@ -1638,6 +1641,22 @@ void Soldier::setReturnToTrainingWhenHealed(bool returnToTrainingWhenHealed)
 void Soldier::setCorpseRecovered(bool corpseRecovered)
 {
 	_corpseRecovered = corpseRecovered;
+}
+
+/**
+ * Returns whether the soldier is a prisoner of war
+ */
+bool Soldier::isPow() const
+{
+	return _pow;
+}
+
+/**
+ * Sets whether the soldier is a prisoner of war
+ */
+void Soldier::setPow(bool pow)
+{
+	_pow = pow;
 }
 
 /**
