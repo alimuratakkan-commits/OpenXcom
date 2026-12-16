@@ -52,6 +52,7 @@ void AlienBase::load(const YAML::YamlNodeReader& reader)
 	reader.tryRead("startMonth", _startMonth);
 	reader.tryRead("minutesSinceLastHuntMissionGeneration", _minutesSinceLastHuntMissionGeneration);
 	reader.tryRead("genMissionCount", _genMissionCount);
+	reader.tryRead("powSoldiers", _powSoldiers);
 }
 
 /**
@@ -73,6 +74,8 @@ void AlienBase::save(YAML::YamlNodeWriter writer) const
 	writer.write("startMonth", _startMonth);
 	writer.write("minutesSinceLastHuntMissionGeneration", _minutesSinceLastHuntMissionGeneration);
 	writer.write("genMissionCount", _genMissionCount);
+	if (!_powSoldiers.empty())
+		writer.write("powSoldiers", _powSoldiers);
 }
 
 /**
@@ -215,6 +218,40 @@ int AlienBase::getGenMissionCount() const
 void AlienBase::setGenMissionCount(int newValue)
 {
 	_genMissionCount = newValue;
+}
+
+/**
+ * Gets the list of POW soldier IDs held by this base.
+ * @return Vector of soldier IDs.
+ */
+const std::vector<int>& AlienBase::getPowSoldiers() const
+{
+	return _powSoldiers;
+}
+
+/**
+ * Adds a POW soldier ID to this base (no duplicate).
+ * @param id Soldier ID.
+ */
+void AlienBase::addPowSoldier(int id)
+{
+	if (std::find(_powSoldiers.begin(), _powSoldiers.end(), id) == _powSoldiers.end())
+	{
+		_powSoldiers.push_back(id);
+	}
+}
+
+/**
+ * Removes a POW soldier ID from this base.
+ * @param id Soldier ID.
+ */
+void AlienBase::removePowSoldier(int id)
+{
+	auto it = std::find(_powSoldiers.begin(), _powSoldiers.end(), id);
+	if (it != _powSoldiers.end())
+	{
+		_powSoldiers.erase(it);
+	}
 }
 
 }

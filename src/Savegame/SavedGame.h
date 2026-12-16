@@ -517,6 +517,8 @@ public:
 	int getCurrentScore(int monthsPassed) const;
 	/// Clear links for the given alien base. Use this before deleting the alien base.
 	void clearLinksForAlienBase(AlienBase* alienBase, const Mod* mod);
+	/// Assigns a POW soldier to an alien base holder.
+	void assignPowSoldier(Soldier* s);
 	/// Delete the given retaliation mission.
 	void deleteRetaliationMission(AlienMission* am, Base* base);
 	/// Spawn a Geoscape event from the event rules.

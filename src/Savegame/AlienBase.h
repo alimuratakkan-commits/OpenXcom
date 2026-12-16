@@ -38,6 +38,7 @@ private:
 	int _startMonth;
 	int _minutesSinceLastHuntMissionGeneration;
 	int _genMissionCount;
+	std::vector<int> _powSoldiers;
 public:
 	/// Creates an alien base.
 	AlienBase(AlienDeployment *deployment, int startMonth);
@@ -83,6 +84,13 @@ public:
 	int getGenMissionCount() const;
 	/// Sets the number of genMissions generated so far by this base.
 	void setGenMissionCount(int newValue);
+
+	/// Gets the list of POW soldier IDs held by this base.
+	const std::vector<int>& getPowSoldiers() const;
+	/// Adds a POW soldier ID to this base (no duplicate).
+	void addPowSoldier(int id);
+	/// Removes a POW soldier ID from this base.
+	void removePowSoldier(int id);
 
 };
 

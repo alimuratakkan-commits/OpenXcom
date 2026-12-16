@@ -3143,6 +3143,23 @@ int SavedGame::getCurrentScore(int monthsPassed) const
  */
 void SavedGame::clearLinksForAlienBase(AlienBase* alienBase, const Mod* mod)
 {
+	std::vector<AlienBase*> otherBases;
+	for (auto* ab : _alienBases)
+	{
+		if (ab != alienBase)
+		{
+			otherBases.push_back(ab);
+		}
+	}
+	if (!otherBases.empty())
+	{
+		for (int id : alienBase->getPowSoldiers())
+		{
+			size_t pick = RNG::generate(0, otherBases.size() - 1);
+			otherBases[pick]->addPowSoldier(id);
+		}
+	}
+
 	// Take care to remove supply missions for this base.
 	for (auto* am : _activeMissions)
 	{
@@ -3168,6 +3185,32 @@ void SavedGame::clearLinksForAlienBase(AlienBase* alienBase, const Mod* mod)
 				break;
 			}
 		}
+	}
+}
+
+/**
+ * Assigns a POW soldier to an alien base holder.
+ */
+void SavedGame::assignPowSoldier(Soldier* s)
+{
+	if (!s) return;
+	AlienBase* holder = nullptr;
+	for (auto* ab : _alienBases)
+	{
+		if (ab->isInBattlescape())
+		{
+			holder = ab;
+			break;
+		}
+	}
+	if (!holder && !_alienBases.empty())
+	{
+		size_t pick = RNG::generate(0, _alienBases.size() - 1);
+		holder = _alienBases[pick];
+	}
+	if (holder)
+	{
+		holder->addPowSoldier(s->getId());
 	}
 }
 

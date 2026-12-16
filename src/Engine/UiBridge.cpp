@@ -18,6 +18,8 @@
 #include "../Savegame/Craft.h"
 #include "../Savegame/AlienMission.h"
 #include "../Savegame/MissionSite.h"
+#include "../Savegame/AlienBase.h"
+#include "../Mod/AlienDeployment.h"
 #include "../Savegame/Base.h"
 #include "../Savegame/BaseFacility.h"
 #include "../Savegame/ItemContainer.h"
@@ -740,6 +742,29 @@ void UiBridge::handle(Game* game, const std::string& line)
 		_out += "ok spawned ufo id=" + std::to_string(u->getId()) + " status=" + buf + "\n";
 		return;
 	}
+	if (line.compare(0, 10, "spawnbase ") == 0)
+	{
+		// test helper: spawn an alien base with the given deployment at a random spot.
+		SavedGame* sg = game->getSavedGame();
+		if (!sg) { _out += "err: no savedgame\n"; return; }
+		std::string depName = line.substr(10);
+		while (!depName.empty() && depName.back() == '\r') depName.pop_back();
+		const AlienDeployment* dep = game->getMod()->getDeployment(depName, false);
+		if (!dep)
+		{
+			_out += "err: no deployment '" + depName + "' | deployments:";
+			for (const std::string& dn : game->getMod()->getDeploymentsList()) _out += " " + dn;
+			_out += "\n";
+			return;
+		}
+		AlienBase* ab = new AlienBase(const_cast<AlienDeployment*>(dep), sg->getMonthsPassed());
+		ab->setLatitude(RNG::generate(0, 179));
+		ab->setLongitude(RNG::generate(0, 359));
+		ab->setAlienRace(dep->getRace());
+		sg->getAlienBases()->push_back(ab);
+		_out += "ok alienbase dep=" + dep->getType() + " latlon=" + std::to_string(ab->getLatitude()) + "," + std::to_string(ab->getLongitude()) + "\n";
+		return;
+	}
 	if (line.compare(0, 11, "spawnterror") == 0)
 	{
 		// test helper: spawn a terror mission site at 0,0 (T34 barrage target).
@@ -985,7 +1010,23 @@ void UiBridge::handle(Game* game, const std::string& line)
 					jsonEscape(s->getName(), nm);
 					out += "{\"id\":" + std::to_string(s->getId());
 					out += ",\"name\":\"" + nm + "\"";
-					out += ",\"base\":\""; jsonEscape(b->getName(), out); out += "\"}";
+					out += ",\"base\":\""; jsonEscape(b->getName(), out); out += "\"";
+					std::string heldBy = "null";
+					for (AlienBase* ab : *sg->getAlienBases())
+					{
+						const auto& pows = ab->getPowSoldiers();
+						if (std::find(pows.begin(), pows.end(), s->getId()) != pows.end())
+						{
+							if (ab->getDeployment())
+							{
+								std::string depType;
+								jsonEscape(ab->getDeployment()->getType(), depType);
+								heldBy = "\"" + depType + "\"";
+							}
+							break;
+						}
+					}
+					out += ",\"heldBy\":" + heldBy + "}";
 				}
 			}
 		}
@@ -1004,29 +1045,26 @@ void UiBridge::handle(Game* game, const std::string& line)
 			return;
 		}
 		SavedGame* sg = game->getSavedGame();
-		if (!sg || sg->getBases()->empty()) { _out += "err: no bases\n"; return; }
-		for (Base* b : *sg->getBases())
+		if (!sg) { _out += "err: no saved game\n"; return; }
+		Soldier* s = sg->getSoldier(soldierId);
+		if (!s || std::find(sg->getDeadSoldiers()->begin(), sg->getDeadSoldiers()->end(), s) != sg->getDeadSoldiers()->end())
 		{
-			for (Soldier* s : *b->getSoldiers())
-			{
-				if (s->getId() == soldierId)
-				{
-					if (s->isPow())
-					{
-						_out += "err: already pow\n";
-					}
-					else
-					{
-						s->setPow(true);
-						std::string name = s->getName();
-						jsonEscape(name, name);
-						_out += "ok pow id=" + std::to_string(soldierId) + " name=" + name + "\n";
-					}
-					return;
-				}
-			}
+			_out += "err: soldier not found\n";
+			return;
 		}
-		_out += "err: soldier not found\n";
+		if (s->isPow())
+		{
+			_out += "err: already pow\n";
+		}
+		else
+		{
+			s->setPow(true);
+			s->setCraft(0);
+			sg->assignPowSoldier(s);
+			std::string nm2;
+			jsonEscape(s->getName(), nm2);
+			_out += "ok pow id=" + std::to_string(soldierId) + " name=" + nm2 + "\n";
+		}
 		return;
 	}
 
